@@ -120,7 +120,11 @@ static uint32_t drum_swaps(const track_t *t)
 /* the lane's name as the track's KIT plays it (5 characters at most) */
 static const char *drum_lane_name(const track_t *t, uint32_t l)
 {
+#if CANOE_KIDS
+    static const char *const N[NLANE] = {"KICK", "SNARE", "CLAP", "HAT", "OPEN", "TOM", "RIM", "BELL"};   /* Canoe: plain words */
+#else
     static const char *const N[NLANE] = {"KICK", "SNARE", "CLAP", "HATCL", "HATOP", "TOM", "RIM", "BELL"};
+#endif
     uint32_t kit = drum_swaps(t);
     l &= NLANE - 1u;
     if (l == DV_TOM && (kit & 1u))

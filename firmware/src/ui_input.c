@@ -1440,6 +1440,8 @@ static int page_tap(uint32_t b)
     }
     for (f = FAM_HOME + 1u; f < FAM_COUNT; f++)        /* (GLO SEQ SAVE ..: HOME is ui_input's, home_tap) */
         if (FAM_BTN[f] == b && b != B_HOME) {
+            if (f == FAM_SEQ && kids_seq_tap())        /* Canoe (kids.c): SEQ from outside SEQ is the drum grid */
+                return 0;
             open_family(f);
             return 0;
         }

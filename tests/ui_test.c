@@ -6906,6 +6906,9 @@ static int test_seq_tools(void)
         if (PAGES[k].graph == GR_SONG) ui.fam_last[FAM_SEQ] = (uint8_t)k;
     press(B_SEQ); frames(320);
     ok &= cur_page()->graph == GR_ROLL;
+#if CANOE_KIDS                                          /* (Canoe, kids.c: SEQ from elsewhere is the drum grid) */
+    ok = grid_on() && song.sel == 3u;
+#endif
     bad += check("  from elsewhere the SEQ page shown last; one remembered that left SEQ: STEP", ok);
 
     /* the whole sequence: REVERSE (a note's ties stay after it), SHIFT, CLEAR, locks, LEN, silent keys, undo */
@@ -9858,7 +9861,7 @@ static int test_edit_quick_actions(void)
     song.playing = 1;
     btn_down(B_EDIT); frames(500);
     key_down(black(3)); frame(); key_up(black(3)); frame();
-    ok = drum_mute[3] == (1u | 8u) && song.playing && msg_is("HATCL MUTED");
+    ok = drum_mute[3] == (1u | 8u) && song.playing && msg_is(CANOE_KIDS ? "HAT MUTED" : "HATCL MUTED");   /* (Canoe: plain lane words) */
     btn_up(B_EDIT); frame();
     song.playing = 0;
     bad += check("  while playing: HATCL muted at once", ok && drum_mute[3] == 9u);
@@ -10034,6 +10037,48 @@ static int test_ux18(void)
     return bad;
 }
 
+/* Canoe (kids.c): power-on goes straight to the drum grid on the DRUM track; no DRUM track: HOME as stock */
+static int test_kids_boot(void)
+{
+    int bad = 0;
+    uint32_t i;
+    ui_power_on();
+    kids_boot();
+    frame();
+    bad += check("kids: power-on selects track 4 (the default DRUM part)", song.sel == 3u && drum_track(TSEL));
+    bad += check("kids: power-on shows SEQ > STEP as the drum grid, keys to the grid", !ui.home && grid_on() &&
+                 song.grid == 1u && song.seq_mode && cur_page()->scope == SC_STEP && !detail_on());
+    tap_key(key_at(1, 0));
+    tap_key(key_at(0, 0));
+    bad += check("kids: black key 1 then white key 1 puts a KICK on step 1", trk[3].step[0].hit == 1u << DV_KICK);
+    press(B_HOME); frames(320);
+    press(B_SEQ); frames(320);
+    bad += check("kids: SEQ from HOME comes back to the grid", grid_on() && song.sel == 3u && cur_page()->scope == SC_STEP);
+    track_select(0);                                  /* (another track, another page: FX) */
+    open_family(FAM_FX);
+    press(B_SEQ); frames(320);
+    bad += check("kids: SEQ from another track's page: the drum grid on track 4", grid_on() && song.sel == 3u);
+    press(B_SEQ); frames(320);
+    bad += check("kids: SEQ on the grid: the next SEQ page (DETAIL) as stock", detail_on() && song.sel == 3u);
+    bad += check("kids: plain lane words (HAT, OPEN)", str_eq(drum_lane_name(&trk[3], DV_HATC), "HAT") &&
+                 str_eq(drum_lane_name(&trk[3], DV_HATO), "OPEN"));
+    ui_power_on();
+    set_engine_of(&trk[3], 0u);                       /* (track 4 not a DRUM track: track 2 is) */
+    trk[3].engine = trk[3].eng_req;
+    set_engine_of(&trk[1], ENGI_DRUM);
+    trk[1].engine = trk[1].eng_req;
+    kids_boot();
+    bad += check("kids: track 4 not a DRUM track, the first DRUM track's grid", song.sel == 1u && grid_on());
+    ui_power_on();
+    for (i = 0; i < NTRK; i++) {
+        set_engine_of(&trk[i], 0u);
+        trk[i].engine = trk[i].eng_req;
+    }
+    kids_boot();
+    bad += check("kids: no DRUM track, HOME as stock", ui.home && song.sel == 0u);
+    return bad;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -10051,6 +10096,9 @@ int main(void)
     bad += test_actions();
     bad += test_tracks();
     bad += test_grid();
+#if CANOE_KIDS
+    bad += test_kids_boot();
+#endif
     bad += test_screen();
     bad += test_favorites();
     bad += test_categories();
