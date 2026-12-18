@@ -205,7 +205,6 @@ static void fl_plain_window_init(void) {}
 #include "../../firmware/src/storage.c"
 #include "../../firmware/src/upreset.c"
 #include "../../firmware/src/project.c"
-#include "../../firmware/src/kids.c"       /* Canoe: the kids layer (CANOE_KIDS) */
 
 /* ------------------------------------------------- main.c and its HAL --- */
 #if FELUCCA_CPU2

@@ -1858,3 +1858,5 @@ static int act_ready(void)
         return !seq_is_empty(TSEL);
     return 1;
 }
+
+#include "kids.c"                /* Canoe: the kids layer (CANOE_KIDS), on top of the UI above */
