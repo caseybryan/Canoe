@@ -157,6 +157,7 @@ static struct { uint32_t stage; } felucca_dbg;
 #include "../firmware/src/ui_layer.c"
 #include "../firmware/src/upreset.c"
 #include "../firmware/src/project.c"
+#include "../firmware/src/kids.c"      /* Canoe: the kids layer */
 
 static int check(const char *what, int ok)
 {
@@ -10034,6 +10035,40 @@ static int test_ux18(void)
     return bad;
 }
 
+/* Canoe (kids.c): power-on goes straight to the drum grid on the DRUM track; no DRUM track: HOME as stock */
+static int test_kids_boot(void)
+{
+    int bad = 0;
+    uint32_t i;
+    ui_power_on();
+    kids_boot();
+    frame();
+    bad += check("kids: power-on selects track 4 (the default DRUM part)", song.sel == 3u && drum_track(TSEL));
+    bad += check("kids: power-on shows SEQ > STEP as the drum grid, keys to the grid", !ui.home && grid_on() &&
+                 song.grid == 1u && song.seq_mode && cur_page()->scope == SC_STEP && !detail_on());
+    tap_key(key_at(1, 0));
+    tap_key(key_at(0, 0));
+    bad += check("kids: black key 1 then white key 1 puts a KICK on step 1", trk[3].step[0].hit == 1u << DV_KICK);
+    go_home();
+    open_family(FAM_SEQ);
+    bad += check("kids: SEQ from HOME comes back to the grid", grid_on() && cur_page()->scope == SC_STEP);
+    ui_power_on();
+    set_engine_of(&trk[3], 0u);                       /* (track 4 not a DRUM track: track 2 is) */
+    trk[3].engine = trk[3].eng_req;
+    set_engine_of(&trk[1], ENGI_DRUM);
+    trk[1].engine = trk[1].eng_req;
+    kids_boot();
+    bad += check("kids: track 4 not a DRUM track, the first DRUM track's grid", song.sel == 1u && grid_on());
+    ui_power_on();
+    for (i = 0; i < NTRK; i++) {
+        set_engine_of(&trk[i], 0u);
+        trk[i].engine = trk[i].eng_req;
+    }
+    kids_boot();
+    bad += check("kids: no DRUM track, HOME as stock", ui.home && song.sel == 0u);
+    return bad;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -10051,6 +10086,7 @@ int main(void)
     bad += test_actions();
     bad += test_tracks();
     bad += test_grid();
+    bad += test_kids_boot();
     bad += test_screen();
     bad += test_favorites();
     bad += test_categories();
