@@ -10372,6 +10372,145 @@ static int test_kids_loops(void)
     return bad;
 }
 
+/* Canoe: HOME + SAVE held, START OVER?, ALL NEW, and the old song back (kids_over.c, kids_keep.c) */
+static void ko_hold(uint32_t first, uint32_t second, uint32_t ms)   /* the two, one after the other, then let go */
+{
+    btn_down(first); frames(100); btn_down(second); frames(ms);
+    btn_up(second); frames(40); btn_up(first); frames(40);
+}
+static void ko_song(void)                              /* something of everything a song has */
+{
+    uint32_t i, k;
+    for (i = 0; i < NTRK; i++)
+        for (k = 0; k < NSTEP; k++)
+            if ((k * 7u + i) % 5u == 0u) {
+                step_t *s = &trk[i].step[k];
+                s->time = ST_NOTE; s->vel = (uint8_t)(60u + k);
+                if (drum_track(&trk[i])) { s->hit = (uint8_t)(1u << (k % 8u)); s->acc = s->hit; }
+                else { s->n = 2; s->note[0] = (uint8_t)(48u + k); s->note[1] = (uint8_t)(55u + k); s->note[2] = s->note[3] = 0; }
+            }
+    trk[0].p[P_SLEN] = 64; trk[1].p[P_LEVEL] = 33; trk[2].p[P_MUTE] = 1; trk[1].p[P_DLY] = 90;
+    song.g[G_BPM] = 97; song.octave = -1; drum_mute[3] = 4;
+    set_engine_of(&trk[0], ENGI_FM6);
+    fm6_patch[0][3] ^= 1u;                             /* (an edited patch: SLOT OWN) */
+    trk[0].p[P_E7] = fm6_slot[0] = FM6_OWN;
+    for (i = 0; i < NTRK; i++) { trk[i].engine = trk[i].eng_req; motion_rebase(&trk[i]); }
+    track_select(1);
+}
+static int test_kids_over(void)
+{
+    static uint16_t was[240 * 240];
+    int bad = 0, ok;
+    uint32_t i, sig, sig2, seen;
+    ui_power_on(); memset(&ko, 0, sizeof ko); memset(&kk, 0, sizeof kk); memset(&klu, 0, sizeof klu); memset(&kl, 0, sizeof kl);
+    memset(proj_slot, 0, sizeof proj_slot);
+    fm6_init();
+    kids_boot(); go_home(); ko_song(); frame();
+    sig = autosave_sig();
+    ko_hold(B_HOME, B_SAVE, 1000);
+    ok = !ui.confirm && !ui.menu && kids_band() && !kids_over_on() && autosave_sig() == sig;
+    ko_hold(B_SAVE, B_HOME, 1000);
+    bad += check("kids over: HOME + SAVE let go of early: nothing, no menu, no SAVE page, no undo", ok && !ui.confirm && !ui.menu &&
+                 kids_band() && autosave_sig() == sig);
+    btn_down(B_HOME); frames(30); btn_down(B_SAVE); frames(400);
+    bad += check("kids over: the bar while they are held", ko.st == KO_HOLD && !ui.confirm);
+    frames(1300);
+    ok = ui.confirm == CF_CLEAR_ALL && ko.st == KO_OFF;
+    frames(3000); ok &= ui.confirm == CF_CLEAR_ALL;
+    btn_up(B_HOME); btn_up(B_SAVE); frames(60);
+    bad += check("kids over: held: START OVER?; holding on or letting go answers nothing", ok && ui.confirm == CF_CLEAR_ALL && autosave_sig() == sig);
+    press(B_OCTDN);
+    bad += check("kids over: OCT-: NO, the song stays", !ui.confirm && autosave_sig() == sig && kids_band() && song.octave == -1);
+    kids_tile_go(KT_OVER);
+    ok = ui.confirm == CF_CLEAR_ALL;
+    press(B_PLAY); ok &= ui.confirm == CF_CLEAR_ALL && !kids_song_kept();   /* (no old song yet) */
+    transport_req = 0;
+    press(B_OCTUP); frame();
+    sig2 = autosave_sig();
+    bad += check("kids over: the tile, OCT+: all new, on the drum grid", ok && ko.st == KO_NEW && !ui.home && kids_song_empty() && sig2 != sig &&
+                 song.sel == 3u && song.g[G_BPM] == GP[G_BPM].def && !song.octave && !song.playing && song.grid == 1u);
+    press(B_OCTDN); frame();
+    bad += check("kids over: OCT- there: the whole old song, sounds, speed, mutes, octave, the track", autosave_sig() == sig && !kids_over_on() &&
+                 kids_band() && song.sel == 1u && song.octave == -1 && drum_mute[3] == 4u && trk[2].p[P_MUTE] && msg_is("OLD SONG IS BACK") &&
+                 !kids_song_kept());
+    ko_hold(B_HOME, B_SAVE, 1700); press(B_OCTUP); press(B_OCTUP);
+    ok = !kids_over_on() && grid_on() && !song.octave;
+    hold(B_SAVE); frame();
+    bad += check("kids over: OCT+ goes on; SAVE held right after it is the undo too", ok && autosave_sig() == sig);
+    ko_hold(B_HOME, B_SAVE, 1700); press(B_OCTUP);
+    key_down(0); frame(); key_up(0); frame();
+    ok = !kids_over_on() && trk[3].step[0].hit;
+    bad += check("kids over: the first key makes the first drum hit", ok);
+    trk[1].step[2].time = ST_NOTE; trk[1].step[2].n = 1; trk[1].step[2].note[0] = 60; trk[1].step[2].vel = 96;
+    sig2 = autosave_sig();
+    ko_hold(B_HOME, B_SAVE, 1700); press(B_PLAY); frame();
+    ok = !ui.confirm && autosave_sig() == sig && kids_song_kept() && !song.playing && transport_req != 1u;
+    ko_hold(B_HOME, B_SAVE, 1700); press(B_PLAY); frame();
+    bad += check("kids over: PLAY in the question: the old song back, the new one kept; again: they swap", ok && autosave_sig() == sig2);
+    ko_hold(B_HOME, B_SAVE, 1700); press(B_PLAY);      /* the big song playing, the small one kept */
+    ko_hold(B_HOME, B_SAVE, 1700); press(B_OCTUP); press(B_OCTUP);
+    ko_hold(B_HOME, B_SAVE, 1700); press(B_OCTUP);
+    song.g[G_BPM] = 140;
+    press(B_OCTUP); ko_hold(B_HOME, B_SAVE, 1700); press(B_OCTUP); press(B_OCTDN);
+    bad += check("kids over: starting over again and again with nothing played never loses the song", autosave_sig() == sig);
+    /* saved or not is remembered: MY SONGS asks before changes go */
+    (void)project_save_as(0, "ONE");
+    ok = !proj_changed();
+    ko_hold(B_HOME, B_SAVE, 1700); press(B_OCTUP);
+    ok &= project_used(0); press(B_OCTDN);
+    ok &= !proj_changed() && proj_cur == 0u;
+    trk[1].p[P_LEVEL] = 50;
+    sig = autosave_sig();
+    ko_hold(B_HOME, B_SAVE, 1700); press(B_OCTUP); press(B_OCTDN);
+    bad += check("kids over: saved songs stay; the song comes back as saved or not as it was", ok && proj_changed() && autosave_sig() == sig);
+    trk[1].step[3].flags = 0; trk[1].step[3].probability = 127;   /* (a song that cannot be packed: never seen) */
+    ok = !proj_pack(&proj_wire, (project_capture(&proj_scratch), &proj_scratch));
+    ko_hold(B_HOME, B_SAVE, 1700); press(B_OCTUP);
+    bad += check("kids over: a song that cannot be kept is not cleared", ok && msg_is("CAN'T START OVER") && !kids_song_empty() && !kids_over_on());
+    /* over the loop screen */
+    kl_on(0); memset(&kk, 0, sizeof kk);
+    song.g[G_BPM] = 120;
+    kl_tap(B_REC); kl_run(5);
+    btn_down(B_SAVE); kl_run(5); btn_down(B_HOME); kl_run(20);
+    ok = !kids_loop_on() && kl.st == KL_OFF && !seq_counting() && ko.st == KO_HOLD && !song.rec;
+    btn_up(B_SAVE); btn_up(B_HOME); kl_run(5);
+    kl_tap(B_REC); kl_until(KL_REC, 4000); kl_run(20); kl_note(7, 6); kl_until(KL_DONE, 6000);
+    sig = steps_sig(&trk[0]);
+    btn_down(B_HOME); kl_run(2); btn_down(B_SAVE); kl_run(110); btn_up(B_SAVE); btn_up(B_HOME); kl_run(3);
+    ok &= ui.confirm == CF_CLEAR_ALL && song.playing && steps_sig(&trk[0]) == sig && !kids_loop_on();
+    kl_tap(B_OCTUP); kl_run(3);
+    ok &= !song.playing && ko.st == KO_NEW && kids_song_empty();
+    kl_tap(B_REC); kl_run(3);
+    ok &= !kids_over_on() && kids_loop_on() && kl.st == KL_COUNT;      /* (REC goes straight on to a new loop) */
+    kl_tap(B_REC); kl_run(3);
+    ko_hold(B_HOME, B_SAVE, 1700); press(B_PLAY);
+    bad += check("kids over: from the loop screen, playing: the loop is kept with the song, and comes back", ok && steps_sig(&trk[0]) == sig);
+    /* anything at any time: a song with notes is never lost from both places, and the screen is a full redraw's */
+    for (ok = 1, i = 0; i < 6000u && ok; i++) {
+        static const uint8_t B[10] = {B_HOME, B_SAVE, B_OCTDN, B_OCTUP, B_OCTUP, B_PLAY, B_REC, B_SEQ, B_FX, B_SCL};
+        uint32_t r = kids_rand() % 20u;
+        seen = kids_song_kept() || !kids_song_empty();
+        if (r < 10u) kl_tap(B[r]);
+        else if (r < 13u) { btn_down(B_HOME); btn_down(B_SAVE); kl_run(kids_rand() % 130u); btn_up(B_HOME); kl_run(kids_rand() % 3u); btn_up(B_SAVE); kl_run(1); }
+        else if (r == 13u) turn(EN_SELECT, kids_rand() % 2u ? 1 : -1);
+        else if (r < 17u) kl_note(kids_rand() % 27u, 1u + kids_rand() % 8u);
+        else kl_run(kids_rand() % 40u);
+        if (seen && ko.st == KO_NEW && !kids_song_kept()) { ok = 0; printf("ui:   lost, press %u\n", (unsigned)i); }
+        if ((kids_over_on() || ui.confirm == CF_CLEAR_ALL) && i % 2u == 0u) {
+            ui.msg_t = 0; ui_draw(); memcpy(was, host_screen, sizeof was); ui.force = 1; ui_draw();
+            if (memcmp(was, host_screen, sizeof was)) { ok = 0; printf("ui:   drawn differently, press %u st %u\n", (unsigned)i, ko.st); }
+        }
+    }
+    bad += check("kids over: 6000 random presses", ok);
+    fm1_in.buttons = 0;
+    ui_power_on();
+    kids_ui = 0;
+    memset(&kl, 0, sizeof kl); memset(&klu, 0, sizeof klu); memset(&ko, 0, sizeof ko); memset(&kk, 0, sizeof kk);
+    memset(proj_slot, 0, sizeof proj_slot);
+    drum_mute[3] = 0;
+    return bad;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -10394,6 +10533,7 @@ int main(void)
     bad += test_kids_band();
     bad += test_kids_tiles();
     bad += test_kids_loops();
+    bad += test_kids_over();
 #endif
     bad += test_screen();
     bad += test_favorites();

@@ -1523,8 +1523,8 @@ static void confirm_text(char *a, char *b)
         str_cpy(b, "CHANGES NOT SAVED GO", 24);
         break;
     case CF_CLEAR_ALL:                               /* 1.8 (#266): MENU > SYSTEM */
-        str_cpy(a, kids_ui ? "START OVER?" : "CLEAR ALL?", 24);
-        str_cpy(b, kids_ui ? "SAVED SONGS STAY" : "SAVED PROJECTS STAY", 24);
+        str_cpy(a, "CLEAR ALL?", 24);
+        str_cpy(b, "SAVED PROJECTS STAY", 24);
         break;
     case CF_CLEAR_MOTION:
         str_cpy(a, "CLEAR T1 AUTOMATION?", 24); a[7] = (char)('1' + k % NTRK);
@@ -1643,6 +1643,13 @@ static void ui_draw_page(uint32_t counting)
         return;
     }
 #if CANOE_KIDS
+    if (kids_over_on() || (kids_ui && ui.confirm == CF_CLEAR_ALL)) {   /* Canoe: start over: the hold, the question, after it */
+        kids_over_draw();
+        if (ui.msg_t)
+            ui.msg_t--;
+        ui.force = 0;
+        return;
+    }
     if (kids_loop_on() && !ui.confirm && !name_on()) {  /* Canoe: a loop being recorded, over the page */
         kids_loop_draw();
         if (ui.msg_t)

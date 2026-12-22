@@ -18,6 +18,7 @@
 #define K_PURPLE KRGB(175, 115, 255)
 #define K_TEAL KRGB(40, 200, 180)
 #define K_PINK KRGB(255, 95, 155)
+enum { KT_SAVE, KT_SONGS, KT_OVER, KT_SPEED, KT_NOTES, KT_LOUD, KT_N };   /* the tiles */
 enum { KR_DRUMS, KR_BASS, KR_CHORDS, KR_TUNE };
 static const char *const KR_NAME[4] = {"DRUMS", "BASS", "CHORDS", "TUNE"};
 static const uint16_t KR_COL[4] = {K_ORANGE, K_PURPLE, K_TEAL, K_PINK};
@@ -33,7 +34,7 @@ static const uint16_t KK_COL[4] = {K_RED, K_GOLD, K_GREEN, K_BLUE};
 #define KB_KH 30
 
 static struct {
-    uint32_t head, row[NTRK], knob[4], tiles, loop[4];
+    uint32_t head, row[NTRK], knob[4], tiles, loop[4], over;
     uint8_t shown;                                     /* the band was the last frame's page */
 } kd __attribute__((section(".pool")));
 
@@ -340,8 +341,63 @@ static void kids_loop_draw(void)
     }
 }
 
+/* --------------------------------------------------------- start over --- */
+/* kids_over.c: a card that says what is going on, and under it the bar that fills (the hold) or what the buttons do */
+#define KO_CARD_Y 34
+#define KO_CARD_H 82
+#define KO_LOW_Y 124
+#define KO_LOW_H 74
+static void kids_over_draw(void)
+{
+    static const char *const SAY[3] = {"START OVER?", "KEEP HOLDING", "ALL NEW"};
+    static const char *const MORE[3] = {"THIS SONG GOES AWAY", "TO START OVER", "MAKE A NEW SONG"};
+    uint32_t st = ui.confirm ? KO_OFF : ko.st, ms = fm1_ms - ko.t0;   /* (KO_OFF: the question) */
+    int32_t fill = (int32_t)((ms < KO_HOLD_MS ? ms : KO_HOLD_MS) * 200u / KO_HOLD_MS);
+    uint16_t col = st == KO_NEW ? K_GREEN : K_RED;
+    if (ui.force) {
+        uint16_t bg;
+        lcd_fill(0, H_HEAD, 240, KO_CARD_Y - H_HEAD, T_BG);
+        lcd_fill(0, KO_CARD_Y, 4, KO_CARD_H, T_BG);
+        lcd_fill(4 + KB_RW, KO_CARD_Y, 240 - 4 - KB_RW, KO_CARD_H, T_BG);
+        lcd_fill(0, KO_CARD_Y + KO_CARD_H, 240, KO_LOW_Y - KO_CARD_Y - KO_CARD_H, T_BG);
+        lcd_fill(0, KO_LOW_Y + KO_LOW_H, 240, 240 - KO_LOW_Y - KO_LOW_H, T_BG);
+        kd_begin(KB_RW, KO_CARD_H);
+        bg = ux_mix(T_BG, col, 22);
+        cv_rrect(0, 0, KB_RW, KO_CARD_H, 8, col, T_BG);
+        cv_rrect(2, 2, KB_RW - 4, KO_CARD_H - 4, 6, bg, col);
+        kd_art((KB_RW - KA_TILE_PX) / 2, 6, KA_TILE_PX, st == KO_NEW ? KA_STAR[0] : KA_TILE[KT_OVER], col, bg);
+        cv_text_in(0, 43, KB_RW, &AF_M, SAY[st], T_TEXT, bg);
+        cv_text_in(0, 64, KB_RW, &AF_S, MORE[st], T_TEXT, bg);
+        kd_end(4, KO_CARD_Y);
+        if (st != KO_HOLD) {
+            static const khint_t Q[3] = {{KC_OCTUP, "YES, START OVER"}, {KC_OCTDN, "NO, KEEP MY SONG"},
+                                         {KC_PLAY, "GET OLD SONG BACK"}};
+            static const khint_t N[2] = {{KC_OCTDN, "GET OLD SONG BACK"}, {KC_OCTUP, "GO"}};
+            const khint_t *h = st == KO_NEW ? N : Q;
+            uint32_t n = st == KO_NEW ? 2u : kids_song_kept() ? 3u : 2u, j;
+            kd_begin(240, KO_LOW_H);
+            for (j = 0; j < n; j++)
+                cv_key_hint(46, 4 + (int32_t)j * 23, h[j].key, h[j].act, 1, T_BG);
+            kd_end(0, KO_LOW_Y);
+            kd_begin(240, 18);
+            if (st == KO_OFF)
+                cv_text_in(0, 2, 240, &AF_S, "SAVED SONGS STAY", T_MID, T_BG);
+            kd_end(0, 212);
+        }
+    }
+    kd_head();
+    if (st == KO_HOLD && (ui.force || (uint32_t)fill != kd.over)) {
+        kd.over = (uint32_t)fill;
+        kd_begin(240, KO_LOW_H);
+        cv_rrect(16, 8, 208, 28, 10, T_RAISE, T_BG);
+        if (fill >= 12)
+            cv_rrect(20, 12, fill, 20, 6, col, T_RAISE);
+        cv_text_in(0, 48, 240, &AF_S, "LET GO TO STOP", T_TEXT, T_BG);
+        kd_end(0, KO_LOW_Y);
+    }
+}
+
 /* ------------------------------------------------------------ the tiles --- */
-enum { KT_SAVE, KT_SONGS, KT_OVER, KT_SPEED, KT_NOTES, KT_LOUD, KT_N };
 #define KT_W 74
 #define KT_H 84
 #define KT_X(i) (5 + (int32_t)((i) % 3u) * 78)

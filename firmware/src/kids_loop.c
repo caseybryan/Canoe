@@ -20,7 +20,6 @@ static struct {
 #define KLU_HOLD 700u                                  /* ms, as HOME's hold */
 
 static int name_on(void);
-static uint32_t keys_mode(void);
 static int kids_loop_on(void) { return klu.open != 0u; }
 
 /* playing: track t in the bar the band is in (its length changed) */
@@ -274,15 +273,7 @@ static int kids_loop_input(uint32_t pressed, uint32_t now)
     }
     if (late)
         return 0;
-    /* a button down now is no tap or hold later; the keys are notes, no layer's and no grid's */
-    ui.home_t0 = KD(B_HOME) ? now | 3u : 0u;
-    ui.rec_t0 = KD(B_REC) ? now | 3u : 0u;
-    ui.save_t0 = KD(B_SAVE) ? now | 3u : 0u;
-    ui.pg_down = 0;
-    kb_mask = perf_mask = 0;
-    kb_lock = 0;
-    song.grid = (uint8_t)keys_mode();
-    return 1;
+    return kids_taken(now);                            /* (the keys are notes, no layer's and no grid's) */
 #undef KP
 #undef KD
 }
