@@ -14,7 +14,7 @@ static struct {
     uint8_t open;                                      /* the loop screen is up */
     uint8_t shown;                                     /* the KL_* the last pass saw */
     uint8_t fresh;                                     /* REC held wiped the loop: stopping brings it back */
-    uint32_t t0;                                       /* the REC press that opened it, while it is held (0: let go) */
+    uint32_t t0;                                       /* fm1_ms of the REC press that opened it, while held (0: let go) */
     uint8_t bars;                                      /* what an empty track gets (not the drums: 1) */
 } klu __attribute__((section(".pool")));
 #define KLU_HOLD 700u                                  /* ms, as HOME's hold */
@@ -68,7 +68,7 @@ static int kids_back_ok(void)
 }
 
 /* REC: a take on the selected track */
-static void kids_loop_go(uint32_t now)
+static void kids_loop_go(void)
 {
     track_t *t = TSEL;
     uint32_t i, f;
@@ -111,7 +111,7 @@ static void kids_loop_go(uint32_t now)
     klu.open = 1;
     klu.shown = kl.st;
     klu.fresh = 0;
-    klu.t0 = now | 1u;
+    klu.t0 = fm1_ms | 1u;
     ui.entry_open = 0;
     ui.msg_t = 0;
     ui.force = 1;
@@ -179,7 +179,7 @@ static int kids_loop_input(uint32_t pressed, uint32_t now)
     if (!klu.open) {
         if (!KP(B_REC) || ui.menu || ui.confirm || ui.uboot || name_on() || ui.layer || ui.ly || ui.ml.on || KD(B_SEQ))
             return 0;
-        kids_loop_go(now);
+        kids_loop_go();
         if (!klu.open) {
             ui.rec_t0 = now | 3u;                      /* (its let go is no tap) */
             return 0;
@@ -207,7 +207,7 @@ static int kids_loop_input(uint32_t pressed, uint32_t now)
     if (klu.t0) {
         if (!KD(B_REC))
             klu.t0 = 0;
-        else if ((int32_t)(now - klu.t0) > (int32_t)(KLU_HOLD * 1000u * FM1_TICKS_PER_US)) {
+        else if ((int32_t)(fm1_ms - klu.t0) > (int32_t)KLU_HOLD) {
             klu.t0 = 0;
             if (st == KL_WAIT || st == KL_COUNT)
                 kids_loop_fresh();
@@ -250,7 +250,7 @@ static int kids_loop_input(uint32_t pressed, uint32_t now)
         else if (st == KL_REC)
             (void)kids_loop_finish();
         else
-            kids_loop_go(now);
+            kids_loop_go();
     } else if (st == KL_DONE && klu.open) {
         if (KP(B_OCTDN)) {
             if (kids_back_ok()) {

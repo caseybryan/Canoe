@@ -609,7 +609,7 @@ static int rec_tap(void)                                /* 1: the arming changed
 #if CANOE_KIDS
     if (kids_ui) {                                      /* Canoe: a loop, from a layer locked open too */
         layer_let_go(1);
-        kids_loop_go(fm1_ticks());
+        kids_loop_go();
         return 0;
     }
 #endif
