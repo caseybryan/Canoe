@@ -534,6 +534,10 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
 {
     int32_t s;
     uint32_t k, up = (oct >> 1) & 1u, dn = oct & 1u;
+    if (ui.menu == KIDS_TILES) {                       /* Canoe's six tiles (kids.c) */
+        kids_tiles_input(up, dn);
+        return;
+    }
     if (ui.menu >= 2) {                                /* ABOUT: PRESETS scrolls (bounded); INFO, ABOUT: OCT- back to
                                                         * the tabs */
         if (dn)

@@ -148,7 +148,8 @@ static uint32_t oct_leds(void)
     if (layer_set_open())                               /* a SET layer: OCT- puts back (UNDO), OCT+ nothing */
         return 1u;
     if (ui.menu && !ui.confirm)
-        return ui.menu >= 2u ? 1u :                    /* (INFO, ABOUT: OCT- back, lit) */
+        return ui.menu == KIDS_TILES ? 1u | OCT_BREATH :   /* (Canoe's tiles: OCT+ opens, OCT- back) */
+               ui.menu >= 2u ? 1u :                    /* (INFO, ABOUT: OCT- back, lit) */
                ui.menu_sel == MI_LCLEAR ? (ml_count() ? OCT_BREATH : 0u) :   /* LEARN CLEAR: while CCs are learned */
                ui.menu_sel >= MI_VALUES ? OCT_BREATH :  /* CLEAR ALL / CALIBRATION / INFO / ABOUT: OCT+ opens */
                (menu_step(ui.menu_sel, -1) != menu_get(ui.menu_sel) ? OCT_BREATH_DN : 0u) |   /* a value: each */
@@ -1651,10 +1652,13 @@ static void ui_input(void)
         menu_close();                                   /* the release of the hold that opened it is no tap */
         home = BT_NONE;                                 /* (menu_close went HOME already) */
     } else if (home == BT_HOLD) {                       /* HOME held: open the menu, or leave it */
-        if (ui.menu) {
+        if (ui.menu == KIDS_TILES) {                    /* Canoe: held on the tiles, Felucca's menu (for grown-ups) */
+            ui.menu = 1;
+            ui.force = 1;
+        } else if (ui.menu) {
             menu_close();
         } else {
-            ui.menu = 1;                                /* (at the tab and row it was left at) */
+            ui.menu = kids_menu();                      /* (at the tab and row it was left at; Canoe: the tiles) */
             ui.confirm = 0;                             /* (a clear dialog is cancelled, NAME too) */
             name_close();
             ui.force = 1;
@@ -1843,9 +1847,11 @@ static void ui_input(void)
     if (!lay && (s = panel_enc(EN_PRESET)) != 0)
         presets_turn(s);
     if (!lay && (s = panel_enc(EN_ALGO)) != 0)     /* ALGORITHM: the selected track, on every page */
-        track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
+        kids_track_turn(s);                             /* (kids.c: on the band screen in the rows' order) */
     if ((s = glo ? sel : panel_enc(EN_SELECT)) != 0) {   /* SELECT knob = global tempo; */
-        if (!glo && sel_mode() >= SEL_MODW) {         /* MENU > SELECT MODW / VEL (1.5.6, #84): it plays */
+        if (!glo && kids_band()) {                      /* Canoe: on the band screen it picks the track the keys play */
+            kids_track_turn(s);
+        } else if (!glo && sel_mode() >= SEL_MODW) {         /* MENU > SELECT MODW / VEL (1.5.6, #84): it plays */
             sel_play(sel_mode(), s);
         } else if (!glo && sel_mode() == SEL_PAGE) {   /* MENU > SELECT PAGE (1.5.5, #188): the pages, a detent
                                                          * each (ui.c page_turn); the tempo is GLO + SELECT, CLOCK's
