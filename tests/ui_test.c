@@ -10511,6 +10511,137 @@ static int test_kids_over(void)
     return bad;
 }
 
+/* Canoe: MY SOUNDS (kids_snd.c): EDIT on the band screen, the pieces on the white keys, keeping it and going back */
+#if FELUCCA_SLICE
+static void ks_slot(uint32_t k, uint32_t n)            /* slot k: n samples, a burst eight times over */
+{
+    uint8_t *b = (uint8_t *)host_slots + k * SMP_USER_SIZE;
+    smp_user_hdr_t *h = (smp_user_hdr_t *)b;
+    uint32_t i;
+    memset(b, 0, SMP_USER_SIZE);
+    for (i = 0; n && i < n / 2u; i++)
+        b[SMP_USER_DATA + i] = i % (n / 16u) < n / 64u ? (uint8_t)(i & 16u ? 0xFFu : 0x77u) : 0x80u;
+    if (n) {
+        h->magic = SMP_USER_MAGIC; h->version = 1; h->nz = 1; memcpy(h->name, "ROBOT", 5); h->data_len = n / 2u;
+        h->zone[0] = (smp_zone_t){.n = n, .le = n - 1u, .rate = 32768, .root16 = 960, .hi = 127};
+    }
+    smp_user_scan(k);
+}
+static void ks_on(uint32_t sel) { memset(&ks, 0, sizeof ks); kl_on(sel); }
+static uint32_t ks_piece(uint32_t k)                   /* the piece key k plays, 99 none */
+{
+    uint32_t m, j;
+    int32_t o[CTL * 2];
+    for (j = 0; j < 4u; j++) { memset(o, 0, sizeof o); mix_block(o, CTL); }   /* (the engine it switched to) */
+    key_down(k); kl_run(1);
+    for (j = 0; j < 4u; j++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+    m = kids_snd_lit();
+    key_up(k); kl_run(1);
+    for (panic_req = 15, j = 0; j < 600u; j++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+    for (j = 0; j < 32u; j++) if (m == 1u << j) return j;
+    return 99u;
+}
+static int test_kids_sounds(void)
+{
+    static uint16_t was[240 * 240];
+    static const uint8_t WH[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+    uint8_t pos[41];
+    int bad = 0, ok;
+    uint32_t i, sig, k;
+    for (k = 0; k < 3u; k++) ks_slot(k, 0);
+    fm6_init(); settings_leds = LEDS_DIM; song.master_q12 = 4096;
+    ks_on(3);
+    ko_song(); track_select(3); go_home(); trk[2].p[P_MUTE] = 1; kl_run(2);
+    sig = track_sig(&trk[2]);
+    kl_tap(B_EDIT);
+    bad += check("kids sounds: EDIT on the band: MY SOUNDS, on TUNE when the drums are on the keys; nothing sent: BEAT", kids_snd_on() &&
+                 song.sel == 2u && ks.pick == KS_BEAT && trk[2].eng_req == KS_SLICE && trk[2].p[P_E0] == 0 && !trk[2].p[P_MUTE] && !ui.msg_t);
+    kl_run(60);
+    kl_tap(B_HOME);
+    bad += check("kids sounds: only looked: HOME leaves the track as it was", !kids_snd_on() && kids_band() && song.sel == 3u &&
+                 track_sig(&trk[2]) == sig && trk[2].p[P_MUTE] == 1 && !ui.menu);
+    ks_slot(1, 40000);
+    ks_on(0); set_engine_of(&trk[0], ENGI_FM6); sig = track_sig(&trk[0]); kl_run(2);
+    kl_tap(B_EDIT);
+    bad += check("kids sounds: a track that is not the drums keeps its place; the first sound there is", song.sel == 0u && ks.pick == 1u &&
+                 trk[0].p[P_E0] == 2 && kids_snd_pieces() == 8u);
+    for (ok = 1, i = 0; i < 16u; i++) ok &= ks_piece(WH[i]) == i % 8u;
+    bad += check("kids sounds: 8: the white keys play pieces 1 to 8, twice", ok);
+    turn(EN_K2, 1);
+    for (ok = kids_snd_pieces() == 16u, i = 0; i < 16u; i++) ok &= ks_piece(WH[i]) == i;
+    song.octave = 1; ok &= ks_piece(0) == 0u; song.octave = 0;
+    bad += check("kids sounds: 16: a piece per white key, whatever the octave", ok);
+    ui_leds();
+    memcpy(pos, led_pos, sizeof pos);
+    for (k = 0; k < 27u; k++) led_pos[14u + k] = (uint8_t)k;   /* (the host's key matrix is empty) */
+    ui_leds();
+    for (k = 0, i = 0; i < 16u; i++) k |= 1u << WH[i];
+    ok = kids_snd_glow() == k && lit_keys(fm1_led_dim) == k;
+    turn(EN_K2, -2); ui_leds(); ok &= lit_keys(fm1_led_dim) == (1u << 0 | 1u << 2 | 1u << 4 | 1u << 6);
+    bad += check("kids sounds: the keys that play a piece glow, the others are dark", ok);
+    memcpy(led_pos, pos, sizeof pos);
+    turn(EN_K2, -1);
+    ok = trk[0].eng_req == ENGI_SAMPLE && trk[0].p[P_E0] == (int32_t)SMP_NSETS + 1 && kids_snd_glow() == (1u << 27) - 1u;
+    turn(EN_K3, 1); turn(EN_K4, 1);
+    bad += check("kids sounds: WHOLE: SAMPLE plays it over all the keys; KEYS and FLIP do nothing", ok && !ks.how && !ks.back);
+    turn(EN_K2, -1); ok = ks.cut == KSC_WHOLE; turn(EN_K2, 9);
+    ok &= ks.cut == KSC_HITS && trk[0].p[P_E0 + 1] == SLC_DIV_AUTO; turn(EN_K3, 1); turn(EN_K4, 1);
+    bad += check("kids sounds: HITS, HOLD, FLIP reach the sound", ok && trk[0].p[P_E0 + 4] == SLC_GATE && trk[0].p[P_E0 + 5] == 1);
+    turn(EN_K1, -1);
+    bad += check("kids sounds: an empty place: nothing to play, the old sound meanwhile", ks.pick == 0u && !kids_snd_pieces() && track_sig(&trk[0]) == sig);
+    turn(EN_K1, 1); kl_tap(B_OCTDN);
+    bad += check("kids sounds: OCT-: the old sound back, after all that", !kids_snd_on() && track_sig(&trk[0]) == sig && msg_is("OLD SOUND IS BACK") && !song.octave);
+    kl_tap(B_EDIT); kl_tap(B_OCTUP); kl_run(4);
+    ok = trk[0].eng_req == KS_SLICE && msg_is("SOUND KEPT") && kids_band() && !song.octave;
+    sig = track_sig(&trk[0]);
+    kl_tap(B_EDIT); ok &= ks.pick == 1u && ks.cut == KSC_HITS && ks.how == 1u && ks.back == 1u; kl_tap(B_HOME);
+    bad += check("kids sounds: OCT+ keeps it; EDIT later shows it as it is, changing nothing", ok && track_sig(&trk[0]) == sig);
+    kl_tap(B_EDIT); kl_tap(B_EDIT);
+    bad += check("kids sounds: EDIT again: Felucca's EDIT page", !kids_snd_on() && !ui.home && cur_page()->fam == FAM_EDIT);
+    kl_tap(B_HOME); kl_tap(B_EDIT); turn(EN_K2, -3); kl_tap(B_REC);
+    ok = !kids_snd_on() && kids_loop_on() && kl.trk == 0u && trk[0].eng_req == KS_SLICE;
+    kl_until(KL_REC, 9000); kl_run(10); kl_note(4, 4); kl_until(KL_DONE, 9000);
+    for (k = 0, i = 0; i < NSTEP; i++) if (step_on(&trk[0].step[i])) k = trk[0].step[i].note[0];
+    bad += check("kids sounds: REC: a loop of its pieces", ok && k == SLC_BASE + 2u + (uint32_t)trk[0].p[P_ROOT]);
+    kl_tap(B_OCTUP); kl_tap(B_PLAY); track_select(3); kl_run(2);
+    ks_slot(2, 20000); smp_come(2); kl_run(3);
+    ok = kids_snd_on() && ks.pick == 2u && song.sel == 2u && msg_is("NEW SOUND");
+    ks_slot(2, 30000); smp_come(2); kl_run(3);
+    ok &= kids_snd_on() && ks.pick == 2u; kl_tap(B_HOME);
+    bad += check("kids sounds: a computer sends one: MY SOUNDS with it, by itself", ok && song.sel == 3u);
+    btn_down(B_HOME); kl_run(60); btn_up(B_HOME); kl_run(2); ok = ui.menu == KIDS_TILES;
+    smp_come(1); kl_run(5); ok &= !kids_snd_on(); kl_tap(B_HOME); kl_run(5);
+    bad += check("kids sounds: not over the tiles: once they are left", ok && kids_snd_on() && ks.pick == 1u);
+    ko_hold(B_HOME, B_SAVE, 1700);
+    ok = !kids_snd_on() && ui.confirm == CF_CLEAR_ALL; press(B_OCTDN);
+    kl_tap(B_EDIT); btn_down(B_HOME); btn_down(B_SAVE); kl_run(110); btn_up(B_HOME); btn_up(B_SAVE); kl_run(2);
+    ok &= !kids_snd_on() && ui.confirm == CF_CLEAR_ALL; press(B_OCTDN);
+    bad += check("kids sounds: HOME + SAVE over it is still START OVER?", ok);
+    /* anything at any time: the screen is a full redraw's */
+    for (ok = 1, i = 0; i < 6000u; i++) {
+        static const uint8_t B[10] = {B_EDIT, B_EDIT, B_EDIT, B_OCTDN, B_OCTUP, B_PLAY, B_HOME, B_HOME, B_SEQ, B_REC};
+        uint32_t r = kids_rand() % 28u;
+        if (r < 10u) kl_tap(B[r]);
+        else if (r < 16u) turn(EN_K1 + kids_rand() % 4u, kids_rand() % 2u ? 1 : -1);
+        else if (r == 16u) { k = kids_rand() % 3u; ks_slot(k, kids_rand() % 3u ? 4000u + 16u * (kids_rand() % 6000u) : 0u); if (usr_nz[k]) smp_come(k); }
+        else if (r < 24u) kl_note(kids_rand() % 27u, 1u + kids_rand() % 10u);
+        else kl_run(kids_rand() % 30u);
+        if (kids_snd_on() && (kids_loop_on() || drum_track(TSEL))) { ok = 0; printf("ui:   sounds where they must not be, press %u\n", (unsigned)i); break; }
+        if (kids_snd_on() && i % 4u == 0u) {
+            ui.msg_t = 0; ui_draw(); memcpy(was, host_screen, sizeof was); ui.force = 1; ui_draw();
+            if (memcmp(was, host_screen, sizeof was)) { ok = 0; printf("ui:   drawn differently, press %u\n", (unsigned)i); break; }
+        }
+    }
+    bad += check("kids sounds: 6000 random presses", ok);
+    for (k = 0; k < 3u; k++) ks_slot(k, 0);
+    fm1_in.buttons = 0;
+    ui_power_on();
+    kids_ui = 0; slc_white = 0; smp_come = 0;
+    memset(&kl, 0, sizeof kl); memset(&klu, 0, sizeof klu); memset(&ko, 0, sizeof ko); memset(&ks, 0, sizeof ks); memset(&kk, 0, sizeof kk);
+    return bad;
+}
+#endif
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -10534,6 +10665,9 @@ int main(void)
     bad += test_kids_tiles();
     bad += test_kids_loops();
     bad += test_kids_over();
+#if FELUCCA_SLICE
+    bad += test_kids_sounds();
+#endif
 #endif
     bad += test_screen();
     bad += test_favorites();

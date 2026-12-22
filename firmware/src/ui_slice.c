@@ -222,10 +222,9 @@ static uint32_t slice_leds(void)
 }
 
 /* the waveform of [a, b): per column the smallest and largest sample (main loop, when the view moves) */
-static void slice_env(uint32_t a, uint32_t b)
+static void slice_env_of(const slc_src_t *s, uint32_t src, uint32_t a, uint32_t b)   /* (s: source src's material) */
 {
-    uint32_t src, div, c, e, len;
-    const slc_src_t *s = slice_src(&src, &div);
+    uint32_t c, e, len;
     slc_dec_t d;
     len = s ? s->len : 0u;
     if (!s || (sp.env_a == a && sp.env_b == b && sp.env_len == len && sp.env_src == src &&
@@ -248,6 +247,12 @@ static void slice_env(uint32_t a, uint32_t b)
     sp.env_len = len;
     sp.env_gen = smp_user_gen;
     sp.env_src = (uint8_t)src;
+}
+static void slice_env(uint32_t a, uint32_t b)
+{
+    uint32_t src, div;
+    const slc_src_t *s = slice_src(&src, &div);
+    slice_env_of(s, src, a, b);
 }
 
 /* "1.234": samples of s as seconds */

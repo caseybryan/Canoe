@@ -79,6 +79,8 @@ static int kids_over_input(uint32_t pressed, uint32_t notes, uint32_t now)
                 (void)kids_loop_finish();
             kids_loop_close();
         }
+        if (kids_snd_on())
+            kids_snd_close(0);
         if (ui.menu)
             menu_close();
         ko.t0 = fm1_ms;

@@ -69,6 +69,20 @@ a { color: inherit; }
 .keys { margin: 12px 0 0; color: var(--dim); text-align: center; }
 .keys select { font: inherit; font-size: 12px; }
 .keys:not(:has(span:not([hidden]))) { display: none; }
+.sounds { max-width: 560px; margin: 16px auto 0; padding: 14px 16px; border-radius: 14px; background: var(--body); color: var(--label); }
+.sounds h2 { margin: 0 0 2px; font-size: 15px; color: #fff; }
+.sounds p { margin: 0 0 10px; }
+.sounds .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sounds button, .sounds .file, .sounds select { font: inherit; font-weight: 600; min-height: 44px; box-sizing: border-box; padding: 9px 14px;
+          border-radius: 10px; border: 1px solid var(--edge); background: var(--part); color: #fff; cursor: pointer; }
+.sounds .file { display: inline-flex; align-items: center; position: relative; }
+.sounds select { width: 100%; margin-bottom: 8px; }
+.sounds button:disabled { opacity: .45; cursor: default; }
+.sounds .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.sounds .file:focus-within, .sounds button:focus-visible, .sounds select:focus-visible { outline: 2px solid var(--lit); outline-offset: 2px; }
+.sounds [hidden] { display: none; }
+.sounds button.on { background: #b3261e; border-color: #b3261e; }
+.sounds #soundsay { margin: 10px 0 0; color: var(--lit); min-height: 1.6em; }
 .info { position: absolute; top: 12px; right: 16px; width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer;
         background: var(--body); color: var(--label); font: 600 italic 16px/32px Georgia, "Times New Roman", serif; padding: 0; z-index: 2; }
 .info:hover, .info:focus-visible { color: var(--lit); outline: none; box-shadow: 0 0 0 2px var(--lit); }
@@ -107,6 +121,19 @@ kbd { font: 600 11px ui-monospace, Menlo, monospace; border: 1px solid var(--rul
   </select></span>
 </p>
 
+<section class="sounds" id="sounds" aria-labelledby="sounds-h" hidden>
+  <h2 id="sounds-h">Put in your own sound</h2>
+  <p>Up to 7 seconds. It gets cut in pieces, and each white key plays one.
+  <span id="soundhow" hidden>To use your own voice, record it with another app first, then pick the file here.</span></p>
+  <select id="soundslot" aria-label="Where the sound goes"></select>
+  <div class="row">
+    <button type="button" id="soundrec">Record</button>
+    <label class="file">Pick a sound file<input type="file" id="soundfile" accept="audio/*,video/*,.wav,.mp3,.m4a"></label>
+    <button type="button" id="soundrobot">Try a robot voice</button>
+  </div>
+  <p id="soundsay" role="status"></p>
+</section>
+
 <button class="info" id="info" type="button" aria-label="About this page" aria-haspopup="dialog">i</button>
 <dialog id="about" aria-labelledby="about-h">
   <form method="dialog"><button class="close" aria-label="Close">×</button></form>
@@ -140,6 +167,7 @@ kbd { font: 600 11px ui-monospace, Menlo, monospace; border: 1px solid var(--rul
 </script>
 <script type="module">
 import { midiKnob, KNOB_MODES } from "./worklet.js";
+import { tidy, slotImage, robot, decode, MAX_SECONDS } from "./sounds.js";
 const NS = "http://www.w3.org/2000/svg";
 // panel.c's labels (bit = label) and encoder roles
 const B = { FX: 0, SCL: 1, ENV: 2, LFO: 3, EDIT: 4, GLO: 5, HOME: 6, SAVE: 7, ARP: 8, SEQ: 9, PLAY: 10, REC: 11, "OCT-": 12, "OCT+": 13 };
@@ -516,6 +544,76 @@ async function midiOn() {
   } catch { /* no permission: the panel only */ }
 }
 
+// ------------------------------------------------------------------ Canoe: your own sounds (EDIT, MY SOUNDS)
+const soundSlot = document.getElementById("soundslot"), soundRec = document.getElementById("soundrec");
+const soundFile = document.getElementById("soundfile"), soundRobot = document.getElementById("soundrobot");
+const soundSay = (t) => { document.getElementById("soundsay").textContent = t; };
+let soundCut = false;
+function soundsNow({ used, put }) {
+  const free = [0, 1, 2].find((k) => !(used >> k & 1));
+  soundSlot.replaceChildren(...[0, 1, 2].map((k) =>
+    new Option(used >> k & 1 ? `Sound ${k + 1}: replace the sound there` : `Sound ${k + 1}: empty`, k)));
+  soundSlot.value = free ?? (put ? put.slot : 0);
+  document.getElementById("sounds").hidden = false;
+  if (put) soundSay(put.rc ? "That sound did not work. Try another one."
+    : `${soundCut ? "That was long, so only the first 7 seconds went in. " : ""}It is sound ${put.slot + 1} now. Press the white keys!`);
+}
+function soundSend(name, x) {
+  const t = tidy(x);
+  if (!t) return soundSay("I can't hear anything in that one.");
+  soundCut = t.cut;
+  send({ type: "sound", slot: +soundSlot.value, image: slotImage(name, t.s) });
+}
+soundRobot.addEventListener("click", () => soundSend("ROBOT", robot()));
+soundFile.addEventListener("change", async () => {
+  const f = soundFile.files[0];
+  soundFile.value = "";
+  if (!f) return;
+  soundSay("Getting it ready…");
+  try { soundSend(f.name.replace(/\.[^.]*$/, ""), await decode(await f.arrayBuffer())); }
+  catch { soundSay("This browser can't play that file. Try an MP3, M4A or WAV."); }
+});
+// a page shown inside another one (a claude.ai artifact) gets no microphone: no button that cannot work
+soundRec.hidden = window.self !== window.top || !navigator.mediaDevices || !window.MediaRecorder;
+document.getElementById("soundhow").hidden = !soundRec.hidden;
+let recorder = null;
+soundRec.addEventListener("click", async () => {
+  if (recorder) { recorder.stop(); return; }
+  let stream;
+  soundRec.disabled = true;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+  catch {
+    soundRec.disabled = false;
+    return soundSay("The microphone is off for this page. Record with another app, then pick the file.");
+  }
+  const parts = [];
+  try { recorder = new MediaRecorder(stream); }
+  catch {
+    stream.getTracks().forEach((t) => t.stop());
+    soundRec.disabled = false;
+    return soundSay("This browser can't record. Record with another app, then pick the file.");
+  }
+  const end = setTimeout(() => recorder && recorder.stop(), MAX_SECONDS * 1000);
+  recorder.ondataavailable = (e) => parts.push(e.data);
+  recorder.onstop = async () => {
+    clearTimeout(end);
+    stream.getTracks().forEach((t) => t.stop());
+    const type = recorder.mimeType;
+    recorder = null;
+    soundRec.textContent = "Record";
+    soundRec.classList.remove("on");
+    soundSlot.disabled = false;
+    try { soundSend("MINE", await decode(await new Blob(parts, { type }).arrayBuffer())); }
+    catch { soundSay("That recording did not work. Try again."); }
+  };
+  recorder.start();
+  soundRec.disabled = false;
+  soundSlot.disabled = true;
+  soundRec.textContent = "Stop";
+  soundRec.classList.add("on");
+  soundSay("Recording. Make a noise!");
+});
+
 // ------------------------------------------------------------------ switching on
 const status = document.getElementById("status");
 const say = (t) => { status.textContent = t; status.hidden = !t; };
@@ -536,6 +634,7 @@ async function switchOn() {
         const m = e.data;
         if (m.type === "ready") res();
         else if (m.type === "error") rej(new Error(m.message));
+        else if (m.type === "sounds") soundsNow(m);
         else if (m.type === "frame") {
           if (m.fb) drawScreen(m.fb);
           if (m.leds) drawLights(lastLeds = m.leds, m.anim);

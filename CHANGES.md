@@ -4,6 +4,19 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
 
 ## Unreleased
 
+- **MY SOUNDS: play your own sounds.** On the band screen press EDIT. There is room for three sounds, and a BEAT that is
+  always there. The sound is cut in pieces, and each white key plays one. The keys that play a piece glow.
+- **Four knobs.** KNOB 1 picks the SOUND. KNOB 2 CUTs it in 4, 8 or 16 pieces, or a piece for each loud HIT. WHOLE does not
+  cut it: every key plays all of it, high or low. KNOB 3 says what the KEYS do: TAP plays the piece to its end, HOLD plays
+  while you hold, AGAIN goes round and round. KNOB 4 FLIPs the pieces, so they play backwards.
+- **Keep it or go back.** OCT+ keeps the sound on your track, OCT- brings the old sound back. If you only looked, HOME
+  changes nothing. Press REC to make a loop with it. Your drums always stay drums: the sound goes on the TUNE track.
+- **Getting sounds in.** Send one from Felucca's web editor on a computer, and MY SOUNDS opens by itself with the new sound. In the
+  browser emulator there is a box under the FM-1: pick a sound file or try a robot voice (or record one, where the browser lets the page use the
+  microphone).
+- **For grown-ups:** a sound can be up to 7 seconds. The three places are Felucca's own USR1 to USR3, stored just as before.
+  EDIT pressed again on MY SOUNDS is Felucca's EDIT page. The white keys now play a SLICE sound's pieces in order (in
+  stock Felucca black and white keys take turns), so old SLICE songs sound the same but sit on other keys.
 - **Hold HOME and SAVE together to start over.** They are next to each other. Keep holding while the bar fills, and the
   screen asks START OVER? Press OCT+ for yes or OCT- for no. Let go early and nothing happens. The START OVER picture
   under HOME asks the same question.
@@ -40,5 +53,6 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
   ALGORITHM while you are on the step page.
 - **Plainer drum names.** The hi-hats are called HAT and OPEN instead of HATCL and HATOP.
 
-(Code: `firmware/src/kids.c`, `firmware/src/kids_draw.c`, `kids_loop.c`, `kids_seq.c`, `kids_over.c`, `kids_keep.c` and a few small hooks; the pictures come from
+(Code: `firmware/src/kids.c`, `firmware/src/kids_draw.c`, `kids_loop.c`, `kids_seq.c`, `kids_over.c`, `kids_keep.c`,
+`kids_snd.c` and a few small hooks; the pictures come from
 `tools/gen_kids_art.py`. Build with `CANOE_KIDS=0` for stock Felucca.)

@@ -1650,6 +1650,15 @@ static void ui_draw_page(uint32_t counting)
         ui.force = 0;
         return;
     }
+#if FELUCCA_SLICE
+    if (kids_snd_on() && !ui.confirm && !name_on()) {   /* Canoe: MY SOUNDS */
+        kids_snd_draw();
+        if (ui.msg_t)
+            ui.msg_t--;
+        ui.force = 0;
+        return;
+    }
+#endif
     if (kids_loop_on() && !ui.confirm && !name_on()) {  /* Canoe: a loop being recorded, over the page */
         kids_loop_draw();
         if (ui.msg_t)
