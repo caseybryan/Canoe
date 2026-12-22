@@ -10635,6 +10635,9 @@ static int test_kids_sounds(void)
     bad += check("kids sounds: 6000 random presses", ok);
     for (k = 0; k < 3u; k++) ks_slot(k, 0);
     fm1_in.buttons = 0;
+    song.g[G_CLOCK] = 0; memset(&sp, 0, sizeof sp);    /* (the presses reach Felucca's CLOCK and SLICES pages too) */
+    kl_tap(B_HOME); transport_req = 2; kl_run(4);      /* (nothing counting, playing or ringing for the next tests) */
+    for (panic_req = 15, i = 0; i < 4000u; i++) { int32_t o[CTL * 2]; memset(o, 0, sizeof o); mix_block(o, CTL); }
     ui_power_on();
     kids_ui = 0; slc_white = 0; smp_come = 0;
     memset(&kl, 0, sizeof kl); memset(&klu, 0, sizeof klu); memset(&ko, 0, sizeof ko); memset(&ks, 0, sizeof ks); memset(&kk, 0, sizeof kk);
