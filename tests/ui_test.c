@@ -10075,7 +10075,164 @@ static int test_kids_boot(void)
         trk[i].engine = trk[i].eng_req;
     }
     kids_boot();
-    bad += check("kids: no DRUM track, HOME as stock", ui.home && song.sel == 0u);
+    bad += check("kids: no DRUM track, HOME", ui.home && song.sel == 0u);
+    kids_ui = 0;                                      /* (the other tests: stock HOME and menu) */
+    return bad;
+}
+
+/* Canoe: HOME is the band screen once kids_boot ran (kids.c, kids_draw.c) */
+static uint32_t kids_rand(void) { static uint32_t x = 2463534242u; x ^= x << 13; x ^= x >> 17; return x ^= x << 5; }
+static double kids_ring(uint32_t e, uint32_t k, int hi, float *out, uint32_t n)   /* engine e, KNOB k at an end: a note */
+{
+    int32_t o[CTL * 2];
+    uint32_t i, m = 0;
+    double sum = 0;
+    int16_t *vp;
+    const param_desc_t *d;
+    ui_power_on();
+    kids_ui = 1;
+    song.master_q12 = 4096;
+    set_engine_of(TSEL, e);
+    TSEL->engine = TSEL->eng_req;
+    d = kids_param(k, &vp);
+    *vp = hi ? d->max : k == 3u ? (int16_t)30 : d->min;
+    for (i = 0; i < 40u; i++)                         /* (what rang before dies away) */
+        { memset(o, 0, sizeof o); mix_block(o, CTL); }
+    trk_note_on(TSEL, e == ENGI_DRUM ? 38u : 60u, 100);
+    while (m < n) {
+        { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        for (i = 0; i < CTL && m < n; i++, m++) {
+            out[m] = (float)o[i * 2u];
+            sum += (double)out[m] * out[m];
+        }
+    }
+    trk_note_off(TSEL, e == ENGI_DRUM ? 38u : 60u);
+    for (i = 0; i < 4000u; i++)
+        { memset(o, 0, sizeof o); mix_block(o, CTL); }
+    return sum;
+}
+static int test_kids_band(void)
+{
+    enum { N = 44100 };
+    static float a[N], b[N];
+    static uint16_t was[240 * 240];
+    static const uint8_t ORDER[4] = {3, 0, 1, 2};      /* DRUMS BASS CHORDS TUNE */
+    int bad = 0, ok, heard;
+    uint32_t e, k, i;
+    int32_t bpm;
+    ui_power_on();
+    bad += check("kids: without kids_boot HOME and HOME held are stock", !kids_band() && kids_menu() == 1u);
+    kids_boot();
+    press(B_HOME); frame();
+    bpm = song.g[G_BPM];
+    bad += check("kids: HOME is the band, the drums on the keys", kids_band() && song.sel == 3u && !song.grid);
+    for (ok = 1, i = 1; i < 4u; i++) { turn(EN_SELECT, 1); ok &= song.sel == ORDER[i]; }
+    turn(EN_SELECT, 1);
+    ok &= song.sel == 2u;
+    for (i = 3; i--; ) { turn(EN_SELECT, -1); ok &= song.sel == ORDER[i]; }
+    turn(EN_SELECT, -1);
+    bad += check("kids: SELECT walks DRUMS BASS CHORDS TUNE and stops at the ends", ok && song.sel == 3u && song.g[G_BPM] == bpm);
+    turn(EN_ALGO, 1);
+    bad += check("kids: ALGORITHM picks the row below too", song.sel == 0u);
+    btn_down(B_GLO); frame(); turn(EN_SELECT, 2); btn_up(B_GLO); frame();
+    bad += check("kids: GLO held + SELECT is still the tempo", song.g[G_BPM] == bpm + 2 && song.sel == 0u);
+    press(B_FX); frames(320); turn(EN_SELECT, 1);
+    bad += check("kids: SELECT on any other page is the tempo, as stock", !ui.home && song.g[G_BPM] == bpm + 3 && song.sel == 0u);
+    press(B_HOME); frames(320);
+    for (k = 0; k < 4u; k++) {
+        static const uint8_t ID[4] = {P_E4, P_LD_AMP, P_DLY, P_LEVEL};
+        int16_t v = TSEL->p[ID[k]];
+        turn(EN_K1 + k, k == 3u ? -4 : 4);
+        bad += check("kids: KNOB 1..4 BRIGHT WOBBLE ECHO LOUD", TSEL->p[ID[k]] == v + (k == 3u ? -4 : 4));
+    }
+    for (ok = 1, i = 0; i < 6000u; i++) {              /* what is drawn on change only is what a full redraw gives */
+        uint32_t r = kids_rand() % 12u;
+        if (r < 4u) turn(EN_K1 + r, (int32_t)(kids_rand() % 9u) - 4);
+        else if (r == 4u) turn(EN_SELECT, kids_rand() % 2u ? 1 : -1);
+        else if (r == 5u) turn(EN_PRESET, 1);
+        else if (r == 6u) trk[kids_rand() % 4u].p[P_MUTE] ^= 1;
+        else if (r == 7u) { trk[kids_rand() % 4u].step[kids_rand() % 16u].hit ^= 1u; }
+        else if (r == 8u) song.playing ^= 1u;
+        else if (r == 9u) trk[kids_rand() % 4u].seq_idx = (uint16_t)(kids_rand() % 16u);
+        else if (r == 10u) ui_message("[SAVE] HOLD TO UNDO");
+        else song.rec ^= (uint8_t)(1u << (kids_rand() % 4u));
+        if (i % 20u == 0u) {
+            ui.hot_t = ui.msg_t = 0;
+            ui.msg2[0] = 0;
+            ui_draw();
+            memcpy(was, host_screen, sizeof was);
+            ui.force = 1;
+            ui_draw();
+            ok &= !memcmp(was, host_screen, sizeof was);
+        }
+    }
+    song.playing = 0;
+    bad += check("kids: 6000 random frames, the band always equals a full redraw", ok && ui.home);
+    for (heard = 1, e = 0; e < NENGINES; e++) {
+        if (!eng_ok(e)) continue;
+        for (k = 0; k < 4u; k++) {
+            double sa = kids_ring(e, k, 0, a, N), sb = kids_ring(e, k, 1, b, N), d = 0;
+            for (i = 0; i < N; i++) d += ((double)a[i] - b[i]) * ((double)a[i] - b[i]);
+            ok = sa > 0 && sb > 0 && d > 0.01 * (sa < sb ? sa : sb);
+            if (!ok) printf("ui:   %s KNOB %u: %.3g %.3g diff %.3g\n", ENGINES[e]->name, (unsigned)k + 1u, sa, sb, d);
+            heard &= ok;
+        }
+    }
+    bad += check("kids: every engine: BRIGHT WOBBLE ECHO LOUD are heard", heard);
+    ui_power_on();
+    kids_ui = 0;
+    return bad;
+}
+/* Canoe: HOME held, the six tiles */
+static void kids_tile_go(uint32_t t) { go_home(); hold(B_HOME); frame(); kids_tile = (uint8_t)t; press(B_OCTUP); }
+static int test_kids_tiles(void)
+{
+    int bad = 0, ok;
+    ui_power_on();
+    kids_boot();
+    go_home(); frame();
+    hold(B_HOME); frame();
+    bad += check("kids: HOME held opens the tiles, SAVE first", ui.menu == KIDS_TILES && kids_tile == KT_SAVE);
+    press(B_HOME); frame();
+    ok = !ui.menu && kids_band();
+    hold(B_HOME); press(B_OCTDN); frame();
+    bad += check("kids: HOME or OCT- goes back to the band", ok && !ui.menu && kids_band() && !song.octave);
+    hold(B_HOME); turn(EN_SELECT, 1); ok = kids_tile == KT_SONGS; turn(EN_SELECT, 9); ok &= kids_tile == KT_LOUD;
+    turn(EN_K2, -9);
+    bad += check("kids: a knob moves over the tiles, stopping at the ends", ok && kids_tile == KT_SAVE && ui.menu == KIDS_TILES);
+    hold(B_HOME); frame();
+    ok = ui.menu == 1u;
+    press(B_HOME); frame();
+    bad += check("kids: HOME held on the tiles: Felucca's menu; HOME closes it", ok && !ui.menu && kids_band());
+    kids_tile_go(KT_SONGS);
+    bad += check("kids: MY SONGS with none saved says so", ui.menu == KIDS_TILES && msg_is("NO SAVED SONGS YET"));
+    press(B_HOME);
+    trk[3].step[0].hit = 1; trk[3].step[0].time = ST_NOTE;
+    kids_tile_go(KT_SAVE);
+    ok = !ui.menu && !ui.home && cur_page()->graph == GR_SLOTS && ui.act == 4u && song.g[G_SLOT] == 1;
+    press(B_OCTUP); ok &= name_on(); press(B_OCTUP); frames(200);
+    bad += check("kids: SAVE: a free slot, OCT+ names it, OCT+ saves", ok && project_used(0));
+    kids_tile_go(KT_SAVE);
+    bad += check("kids: SAVE again: the next free slot", song.g[G_SLOT] == 2);
+    trk[3].step[4].hit = 1;
+    kids_tile_go(KT_SONGS);
+    ok = cur_page()->graph == GR_SLOTS && ui.act == 3u && song.g[G_SLOT] == 1;
+    press(B_OCTUP); ok &= ui.confirm == CF_LOAD_PROJ; press(B_OCTDN);
+    bad += check("kids: MY SONGS: a saved slot, LOAD asks before unsaved changes go", ok && trk[3].step[4].hit == 1u);
+    kids_tile_go(KT_OVER);
+    ok = ui.confirm == CF_CLEAR_ALL; press(B_OCTDN); ok &= !ui.confirm && trk[3].step[0].hit == 1u && kids_band();
+    kids_tile_go(KT_OVER); press(B_OCTUP); frames(200);
+    bad += check("kids: START OVER asks, NO keeps, YES clears, the saved song stays", ok && !trk[3].step[0].hit && project_used(0));
+    kids_tile_go(KT_SPEED);
+    bad += check("kids: SPEED: KNOB 1 is the tempo", !ui.home && cur_page()->id[0] == G_BPM && cur_page()->scope == SC_GLOBAL);
+    track_select(3); kids_tile_go(KT_NOTES);
+    ok = ui.menu == KIDS_TILES && msg_is("DRUMS HAVE NO NOTES"); press(B_HOME);
+    track_select(1); kids_tile_go(KT_NOTES);
+    bad += check("kids: NOTES: the scale (KNOB 2); the drums have none", ok && cur_page()->id[1] == P_SCALE);
+    kids_tile_go(KT_LOUD);
+    bad += check("kids: LOUDNESS: the mixer", cur_page()->graph == GR_TRK);
+    ui_power_on();
+    kids_ui = 0;
     return bad;
 }
 
@@ -10098,6 +10255,8 @@ int main(void)
     bad += test_grid();
 #if CANOE_KIDS
     bad += test_kids_boot();
+    bad += test_kids_band();
+    bad += test_kids_tiles();
 #endif
     bad += test_screen();
     bad += test_favorites();

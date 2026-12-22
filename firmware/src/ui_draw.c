@@ -1523,8 +1523,8 @@ static void confirm_text(char *a, char *b)
         str_cpy(b, "CHANGES NOT SAVED GO", 24);
         break;
     case CF_CLEAR_ALL:                               /* 1.8 (#266): MENU > SYSTEM */
-        str_cpy(a, "CLEAR ALL?", 24);
-        str_cpy(b, "SAVED PROJECTS STAY", 24);
+        str_cpy(a, kids_ui ? "START OVER?" : "CLEAR ALL?", 24);
+        str_cpy(b, kids_ui ? "SAVED SONGS STAY" : "SAVED PROJECTS STAY", 24);
         break;
     case CF_CLEAR_MOTION:
         str_cpy(a, "CLEAR T1 AUTOMATION?", 24); a[7] = (char)('1' + k % NTRK);
@@ -1609,6 +1609,7 @@ static void style_apply(void)
     }
 }
 
+#include "kids_draw.c"                                 /* Canoe: the band screen and the HOME tiles */
 static void ui_draw_page(uint32_t counting);
 static void ui_draw(void)
 {
@@ -1632,6 +1633,11 @@ static void ui_draw_page(uint32_t counting)
         return;
     }
     if (ui.menu) {
+#if CANOE_KIDS
+        if (ui.menu == KIDS_TILES)
+            kids_tiles_draw();
+        else
+#endif
         draw_menu();
         ui.force = 0;
         return;
@@ -1676,14 +1682,22 @@ static void ui_draw_page(uint32_t counting)
         page_entered();
     }
     cursor_fix();
-    if (ui.force)
-        draw_frame();
-    felucca_dbg.stage = 3;
-    draw_head();
-    felucca_dbg.stage = 4;
-    draw_columns();
-    felucca_dbg.stage = 5;
-    draw_graph();
+#if CANOE_KIDS
+    if (kids_band_shown()) {
+        felucca_dbg.stage = 3;
+        kids_band_draw();
+    } else
+#endif
+    {
+        if (ui.force)
+            draw_frame();
+        felucca_dbg.stage = 3;
+        draw_head();
+        felucca_dbg.stage = 4;
+        draw_columns();
+        felucca_dbg.stage = 5;
+        draw_graph();
+    }
     if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {     /* the second message (ui_notices) */
         str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
         ui.msg2[0] = 0;
@@ -1696,6 +1710,7 @@ static void ui_draw_page(uint32_t counting)
     if (ui.help_t)
         ui.help_t--;
     felucca_dbg.stage = 6;
-    draw_foot();
+    if (!kids_band())
+        draw_foot();
     ui.force = 0;
 }
