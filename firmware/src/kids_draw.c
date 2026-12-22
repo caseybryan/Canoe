@@ -33,7 +33,7 @@ static const uint16_t KK_COL[4] = {K_RED, K_GOLD, K_GREEN, K_BLUE};
 #define KB_KH 30
 
 static struct {
-    uint32_t head, row[NTRK], knob[4], tiles;
+    uint32_t head, row[NTRK], knob[4], tiles, loop[4];
     uint8_t shown;                                     /* the band was the last frame's page */
 } kd __attribute__((section(".pool")));
 
@@ -243,6 +243,101 @@ static int kids_band_shown(void)
         ui.force = 1;
     kd.shown = now;
     return now;
+}
+
+/* -------------------------------------------------------- the loop screen --- */
+/* REC (kids_loop.c): the track and what to do now, the four beats counted down (recording: a red bar; after it: what
+ * the buttons do), the loop's steps a row a bar, and KNOB 1's length */
+#define KL_CARD_Y 28
+#define KL_CARD_H 52
+#define KL_MID_Y 84
+#define KL_MID_H 66
+#define KL_ROWS_Y 153
+#define KL_ROW 13
+#define KL_FOOT_Y 209
+#define KL_FOOT_H 26
+static int kl_new(uint32_t k, uint32_t sig)            /* piece k is not what is on the screen */
+{
+    if (!ui.force && sig == kd.loop[k])
+        return 0;
+    kd.loop[k] = sig;
+    return 1;
+}
+static void kids_loop_draw(void)
+{
+    static const char *const SAY[5] = {"", "WAIT FOR 4", "GET READY", "PLAY NOW", "GOT IT"};
+    const track_t *t = &trk[kl.trk];
+    uint32_t st = klu.shown, role = kd_role(kl.trk), bars = kids_bars(t), len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), j;
+    uint32_t left = st == KL_COUNT ? kids_count_left() : 0u, lit = (uint32_t)midi_lit(kl.trk);
+    uint32_t some = !seq_is_empty(t), idx = song.playing ? t->seq_idx : 0xFFFFu;
+    uint16_t col = KR_COL[role], bg;
+    if (ui.force) {                                    /* the BG between the pieces */
+        lcd_fill(0, H_HEAD, 240, KL_CARD_Y - H_HEAD, T_BG);
+        lcd_fill(0, KL_CARD_Y, 4, KL_CARD_H, T_BG);
+        lcd_fill(4 + KB_RW, KL_CARD_Y, 240 - 4 - KB_RW, KL_CARD_H, T_BG);
+        lcd_fill(0, KL_CARD_Y + KL_CARD_H, 240, KL_MID_Y - KL_CARD_Y - KL_CARD_H, T_BG);
+        lcd_fill(0, KL_MID_Y + KL_MID_H, 240, KL_ROWS_Y - KL_MID_Y - KL_MID_H, T_BG);
+        lcd_fill(0, KL_ROWS_Y + 4 * KL_ROW, 240, KL_FOOT_Y - KL_ROWS_Y - 4 * KL_ROW, T_BG);
+        lcd_fill(0, KL_FOOT_Y + KL_FOOT_H, 240, 240 - KL_FOOT_Y - KL_FOOT_H, T_BG);
+    }
+    kd_head();
+    if (kl_new(0, 1u + st + role * 8u + lit * 32u)) {
+        kd_begin(KB_RW, KL_CARD_H);
+        bg = ux_mix(T_BG, col, 22);                    /* (after kd_begin: in colour in GREY too) */
+        cv_rrect(0, 0, KB_RW, KL_CARD_H, 8, col, T_BG);
+        cv_rrect(2, 2, KB_RW - 4, KL_CARD_H - 4, 6, bg, col);
+        kd_art(8, (KL_CARD_H - KA_DISC_PX) / 2, KA_DISC_PX, KA_DISC[0], lit ? T_TEXT : col, bg);
+        kd_art(8 + (KA_DISC_PX - KA_TRK_L_PX) / 2, (KL_CARD_H - KA_TRK_L_PX) / 2, KA_TRK_L_PX, KA_TRK_L[role], T_BG,
+               lit ? T_TEXT : col);
+        cv_text_on(58, 4, &AF_S, KR_NAME[role], col, bg);
+        cv_text_on(57, 15, &AF_L, SAY[st], T_TEXT, bg);
+        kd_end(4, KL_CARD_Y);
+    }
+    if (kl_new(1, 1u + st + left * 8u + role * 64u + (st <= KL_COUNT ? some : 0u) * 256u)) {
+        kd_begin(240, KL_MID_H);
+        if (st == KL_REC) {
+            int32_t w = text_w(&AF_M, "RECORDING") + 24, x = (232 - w) / 2;
+            cv_rrect(4, 6, 232, 46, 10, K_RED, T_BG);
+            cv_rrect(x, 21, 16, 16, 8, T_TEXT, K_RED);
+            cv_text_on(x + 24, 6 + CAP_IN(M, 46), &AF_M, "RECORDING", T_TEXT, K_RED);
+        } else if (st == KL_DONE) {
+            static const khint_t H[3] = {{KC_REC, "ADD MORE"}, {KC_OCTDN, "TAKE IT BACK"}, {KC_OCTUP, "KEEP IT"}};
+            for (j = 0; j < 3u; j++)
+                cv_key_hint(58, 2 + (int32_t)j * 21, H[j].key, H[j].act, 1, T_BG);
+        } else {
+            for (j = 0; j < 4u; j++) {                 /* 4 3 2 1 */
+                char d[2] = {(char)('4' - j), 0};
+                int now = left == 4u - j, gone = left && left < 4u - j;
+                uint16_t c = now ? col : T_SURF;
+                cv_rrect(12 + (int32_t)j * 56, 0, 48, 44, 8, c, T_BG);
+                cv_text_in(12 + (int32_t)j * 56, CAP_IN(L, 44), 48, &AF_L, d, now ? T_BG : gone ? T_DIM : T_TEXT, c);
+            }
+            cv_free_hint(some ? 56 : 88, 49, some ? "HOLD [REC] NEW LOOP" : "[REC] STOP", T_TEXT, T_BG, 170);
+        }
+        kd_end(0, KL_MID_Y);
+    }
+    if (kl_new(2, steps_hash(t) + idx * 7919u + len * 1299709u + role)) {
+        kd_begin(240, 4 * KL_ROW);
+        for (j = 0; j < 4u && j * 16u < len; j++)
+            kd_steps(t, 26, 12, (int32_t)j * KL_ROW + 10, j * 16u, len, idx / 16u == j ? idx % 16u : 0xFFu, col, T_BG);
+        kd_end(0, KL_ROWS_Y);
+    }
+    if (kl_new(3, 1u + (st == KL_REC) + bars * 2u)) {
+        kd_begin(240, KL_FOOT_H);
+        if (st == KL_REC) {
+            cv_key_hint((240 - kh_ink(KC_REC, "STOP")) / 2, 6, KC_REC, "STOP", 1, T_BG);
+        } else {
+            static const char *const W[3] = {"SHORT", "MEDIUM", "LONG"};
+            cv_key_hint(6, 6, KC_K1, "LOOP", 1, T_BG);
+            for (j = 0; j < 3u; j++) {
+                int on = bars == 1u << j;
+                int32_t x = 62 + (int32_t)j * 59;
+                cv_rrect(x, 2, 56, 22, 6, on ? KK_COL[0] : T_SURF, T_BG);
+                cv_text_in(x, 2 + CAP_IN(S, 22), 56, &AF_S, W[j], on ? T_BG : T_TEXT, on ? KK_COL[0] : T_SURF);
+            }
+        }
+        kd_end(0, KL_FOOT_Y);
+    }
 }
 
 /* ------------------------------------------------------------ the tiles --- */

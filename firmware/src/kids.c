@@ -5,7 +5,7 @@
  * main.c calls kids_boot after the last session is restored; the browser emulator (web/emu/felucca_web.c) too. HOME is
  * the band screen and HOME held the six tiles from then on (kids_ui; kids_draw.c draws them), so a host test that never
  * calls it still sees stock Felucca's HOME and menu.
- * Tests: tests/ui_test.c test_kids_boot, test_kids_band, test_kids_tiles. web/emu/emu_test.mjs checks stock Felucca (it expects HOME at power-on):
+ * Tests: tests/ui_test.c test_kids_*. web/emu/emu_test.mjs checks stock Felucca (it expects HOME at power-on):
  * run it on EMU_CFLAGS=-DCANOE_KIDS=0 sh web/emu/build.sh.
  */
 /* CANOE_KIDS: core.h (1 by default). Included at the end of ui.c, so every build of the UI (the firmware, the
@@ -188,3 +188,7 @@ static void kids_tiles_input(uint32_t up, uint32_t dn)
         menu_close();
     enc_drop();
 }
+
+#if CANOE_KIDS
+#include "kids_loop.c"           /* REC: a loop with a 4-3-2-1 count-in */
+#endif
