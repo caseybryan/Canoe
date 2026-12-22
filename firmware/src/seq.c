@@ -392,7 +392,9 @@ static uint32_t step_samples(const track_t *t, uint32_t period, uint32_t idx);
 #define KIDS_COUNTING 0
 #endif
 static uint32_t click_beat_len(void) { return 4u * div_samples(2); }   /* DIV 2: 1/16 */
-static int click_wanted(void)                  /* CLICK REC: while a track is armed (not in a song: no recording) */
+/* CLICK REC: while a track is armed (not in a song: no recording). Out of line: inlined, its last test lands after the
+ * audio ISR's arp loop and jumps back over it, which tests/target_budget.py counts as a loop (it runs once a block) */
+static __attribute__((noinline)) int click_wanted(void)
 {
 #if CANOE_KIDS
     if (kl.st == KL_REC && kl.click)
