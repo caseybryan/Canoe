@@ -146,6 +146,8 @@ static uint32_t oct_leds(void)
 #if CANOE_KIDS
     if (kids_loop_on() && kl.st == KL_DONE)             /* Canoe: a loop just recorded: OCT- takes it back, OCT+ keeps */
         return 1u | OCT_BREATH;
+    if (kids_over_on())                                 /* .. started over: OCT- brings the old song back, OCT+ goes on */
+        return ko.st == KO_NEW ? 1u | OCT_BREATH : 0u;
 #endif
     if (name_on() && !ui.confirm && !ui.menu)           /* NAME: OCT- cancels, OCT+ (breathing) writes */
         return 1u | OCT_BREATH;
@@ -431,6 +433,10 @@ static void ui_leds(void)
 #if CANOE_KIDS
     if (kids_loop_on() && kl.st != KL_REC)              /* Canoe: it breathes until the loop records */
         led_put(nb, panel.btn[B_REC], 1);
+    if (ko.st == KO_HOLD) {                             /* .. the two being held for a start over */
+        led_put(nb, panel.btn[B_HOME], 1);
+        led_put(nb, panel.btn[B_SAVE], 1);
+    }
 #endif
     led_put(nl, panel.btn[B_REC], song.rec != 0u && ui.layer != LAYER_REC);   /* (its layer: it breathes) */
     k = oct_leds();
@@ -1594,6 +1600,8 @@ static void ui_input(void)
     if (scr_input(pressed, notes))                      /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
         return;                                         /* (before the buttons' timers: no tap or hold after it) */
 #if CANOE_KIDS
+    if (kids_over_input(pressed, notes, now))           /* Canoe: HOME + SAVE held: start over (kids_over.c) */
+        return;
     if (kids_loop_input(pressed, now))                  /* Canoe: REC makes a loop (kids_loop.c) */
         return;
 #endif
@@ -1715,6 +1723,10 @@ static void ui_input(void)
     }
     if (save == BT_HOLD && chain_busy())
         ui_message("STOP TO UNDO");
+#if CANOE_KIDS
+    else if (save == BT_HOLD && kids_over_undo())       /* Canoe: just after a start over: the old song back */
+        ;
+#endif
     else if (save == BT_HOLD)                                /* SAVE held: undo the last sound load */
         undo_swap();
     else if (save == BT_TAP && !ui.confirm)             /* SAVE acts on release (a hold is the undo) */
@@ -1754,6 +1766,10 @@ static void ui_input(void)
                 ui_message(ml_clear_all() ? "LEARN CLEARED" : "NOTHING LEARNED");
             } else if (kind == CF_LOAD_PROJ) {
                 project_load(ui.confirm_trk & 3u);
+#if CANOE_KIDS
+            } else if (kind == CF_CLEAR_ALL && kids_ui) {
+                kids_over_yes();
+#endif
             } else if (kind == CF_CLEAR_ALL) {
                 (void)project_new();
             } else if (kind == CF_CLEAN_SOUND) {

@@ -151,7 +151,7 @@ static void kids_tile_open(void)
         song.g[G_SLOT] = (int16_t)(s + 1u);
         kids_go(GR_SLOTS, FAM_SAVE, 3);
         break;
-    case 2:                                            /* START OVER: everything back to power-on, asked first */
+    case 2:                                            /* START OVER: asked first (kids_over.c) */
         menu_close();
         confirm_open(CF_CLEAR_ALL, 0);
         break;
@@ -190,5 +190,21 @@ static void kids_tiles_input(uint32_t up, uint32_t dn)
 }
 
 #if CANOE_KIDS
+static uint32_t keys_mode(void);
+/* a pass whose buttons a kids screen took (ui_input returns): one down now is no tap or hold later, no layer is open */
+static int kids_taken(uint32_t now)
+{
+#define KD(b) ((fm1_in.buttons >> panel.btn[b]) & 1u)
+    ui.home_t0 = KD(B_HOME) ? now | 3u : 0u;
+    ui.rec_t0 = KD(B_REC) ? now | 3u : 0u;
+    ui.save_t0 = KD(B_SAVE) ? now | 3u : 0u;
+#undef KD
+    ui.pg_down = 0;
+    kb_mask = perf_mask = 0;
+    kb_lock = 0;
+    song.grid = (uint8_t)keys_mode();
+    return 1;
+}
 #include "kids_loop.c"           /* REC: a loop with a 4-3-2-1 count-in */
+#include "kids_over.c"           /* HOME + SAVE held: start over, and the old song back */
 #endif

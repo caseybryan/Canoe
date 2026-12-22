@@ -4,6 +4,13 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
 
 ## Unreleased
 
+- **Hold HOME and SAVE together to start over.** They are next to each other. Keep holding while the bar fills, and the
+  screen asks START OVER? Press OCT+ for yes or OCT- for no. Let go early and nothing happens. The START OVER picture
+  under HOME asks the same question.
+- **Get your old song back.** After starting over, press OCT- and the whole song comes back: notes, sounds and speed.
+  You can still get it later: hold HOME and SAVE again and press PLAY. Your new song is kept in its place, so you can
+  swap between the two. Starting over twice by accident does not lose your song.
+- **For grown-ups:** the old song is only remembered while the FM-1 is on. Songs you saved are never touched.
 - **Press REC to make a loop.** Pick a track, press REC, and the screen counts 4, 3, 2, 1. Then play. After one time
   round the recording turns itself off and your loop keeps playing. If the band is already playing, it plays on and
   the count comes just before the loop starts again. If you play nothing, it waits and goes round again.
@@ -21,8 +28,7 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
 - **Four knobs with plain names.** On the band screen KNOB 1 to 4 are BRIGHT, WOBBLE, ECHO and LOUD, for
   every sound.
 - **Hold HOME for six picture buttons.** SAVE, MY SONGS, START OVER, SPEED, NOTES and LOUDNESS. Turn
-  SELECT to pick one, press OCT+ to open it, press HOME to go back. START OVER asks first, and saved songs
-  stay.
+  SELECT to pick one, press OCT+ to open it, press HOME to go back.
 - **Speed is on the SPEED button now.** SELECT picks a track on the band screen, so change the speed with
   hold HOME, then SPEED, or by holding GLO and turning SELECT. On the other pages SELECT is still the speed.
 - **For grown-ups:** Felucca's own menu is still there. Hold HOME, and on the picture buttons hold HOME again.
@@ -34,5 +40,5 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
   ALGORITHM while you are on the step page.
 - **Plainer drum names.** The hi-hats are called HAT and OPEN instead of HATCL and HATOP.
 
-(Code: `firmware/src/kids.c`, `firmware/src/kids_draw.c`, `kids_loop.c`, `kids_seq.c` and a few small hooks; the pictures come from
+(Code: `firmware/src/kids.c`, `firmware/src/kids_draw.c`, `kids_loop.c`, `kids_seq.c`, `kids_over.c`, `kids_keep.c` and a few small hooks; the pictures come from
 `tools/gen_kids_art.py`. Build with `CANOE_KIDS=0` for stock Felucca.)
