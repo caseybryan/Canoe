@@ -148,6 +148,8 @@ static uint32_t oct_leds(void)
         return 1u | OCT_BREATH;
     if (kids_snd_on())                                  /* .. MY SOUNDS: OCT- the old sound, OCT+ keeps the new one */
         return 1u | OCT_BREATH;
+    if (kids_set_on())                                  /* .. a tile's screen: OCT- back, OCT+ yes */
+        return 1u | OCT_BREATH;
     if (kids_over_on())                                 /* .. started over: OCT- brings the old song back, OCT+ goes on */
         return ko.st == KO_NEW ? 1u | OCT_BREATH : 0u;
 #endif
@@ -325,6 +327,11 @@ static int keys_own(void)
  * the keys play now: the note a key gives with TRN (QNT SNAP / SEQ: the key's own note; the others round down onto
  * the scale); QNT WHITE every white key (they walk the scale; the black ones are silent). *root: the keys of the
  * scale's root. None where the engine maps the keys itself (DRUM's GM map, the slices): 0 there, and OFF */
+#if CANOE_KIDS
+#define KIDS_NOTES_ON (kw.open == KW_NOTES)             /* Canoe: NOTES shows them on the keys */
+#else
+#define KIDS_NOTES_ON 0
+#endif
 static uint32_t scale_leds(uint32_t *root)
 {
     const track_t *t = TSEL;
@@ -332,7 +339,7 @@ static uint32_t scale_leds(uint32_t *root)
     uint32_t k, m = 0, r = 0, mask = scale_mask(t), note;
     int32_t pc;
     *root = 0;
-    if (!(ui_rec_prefs & (PREF_SCALE_LEDS >> 8)))
+    if (!(ui_rec_prefs & (PREF_SCALE_LEDS >> 8)) && !KIDS_NOTES_ON)
         return 0;
     for (k = 0; k < 27u; k++) {
         if (e->keys && e->keys(t, k) >= 0)
@@ -1621,6 +1628,8 @@ static void ui_input(void)
     if (kids_snd_input(pressed, notes, now))            /* Canoe: MY SOUNDS (kids_snd.c) */
         return;
 #endif
+    if (kids_set_input(pressed, now))                   /* Canoe: the tiles' screens (kids_set.c) */
+        return;
     if (kids_loop_input(pressed, now))                  /* Canoe: REC makes a loop (kids_loop.c) */
         return;
 #endif
@@ -1748,6 +1757,10 @@ static void ui_input(void)
 #endif
     else if (save == BT_HOLD)                                /* SAVE held: undo the last sound load */
         undo_swap();
+#if CANOE_KIDS
+    else if (save == BT_TAP && !ui.confirm && kids_save_tap())   /* Canoe: on the band screen, SAVE's four places */
+        ;
+#endif
     else if (save == BT_TAP && !ui.confirm)             /* SAVE acts on release (a hold is the undo) */
         open_family(FAM_SAVE);
     if (ui.confirm) {                                   /* OCT- cancels, OCT+ does it; nothing else reacts */

@@ -10187,7 +10187,11 @@ static int test_kids_band(void)
 static void kids_tile_go(uint32_t t) { go_home(); hold(B_HOME); frame(); kids_tile = (uint8_t)t; press(B_OCTUP); }
 static int test_kids_tiles(void)
 {
+    static uint16_t was[240 * 240];
     int bad = 0, ok;
+    uint32_t i;
+    int16_t v;
+    char nm[16];
     ui_power_on();
     kids_boot();
     go_home(); frame();
@@ -10209,28 +10213,134 @@ static int test_kids_tiles(void)
     press(B_HOME);
     trk[3].step[0].hit = 1; trk[3].step[0].time = ST_NOTE;
     kids_tile_go(KT_SAVE);
-    ok = !ui.menu && !ui.home && cur_page()->graph == GR_SLOTS && ui.act == 4u && song.g[G_SLOT] == 1;
-    press(B_OCTUP); ok &= name_on(); press(B_OCTUP); frames(200);
-    bad += check("kids: SAVE: a free slot, OCT+ names it, OCT+ saves", ok && project_used(0));
+    ok = !ui.menu && kids_set_on() && kw.open == KW_SAVE && kw.slot == 0u && kw.pic == 0u;
+    turn(EN_K1, 1); press(B_OCTUP); frame();
+    ok &= !kids_set_on() && project_used(0) && project_name(0, nm) && str_eq(nm, "ROCKET");
+    bad += check("kids: SAVE: a free place, KNOB 1 the picture, OCT+ saves it as ROCKET", ok);
     kids_tile_go(KT_SAVE);
-    bad += check("kids: SAVE again: the next free slot", song.g[G_SLOT] == 2);
-    trk[3].step[4].hit = 1;
+    ok = kw.slot == 0u && kw.pic == 1u; trk[3].step[2].hit = 1; press(B_OCTUP); ok &= !kids_set_on() && !kw.ask;
+    kids_tile_go(KT_SAVE); turn(EN_SELECT, 2); turn(EN_K1, 1); press(B_OCTUP); ok &= project_used(2) && proj_cur_slot() == 2u;
+    kids_tile_go(KT_SAVE); turn(EN_SELECT, -9); press(B_OCTUP);
+    ok &= kw.ask && project_name(0, nm) && str_eq(nm, "ROCKET"); press(B_OCTDN);
+    ok &= !kw.ask && kids_set_on(); project_name(0, nm); ok &= str_eq(nm, "ROCKET");
+    press(B_HOME); frame();
+    bad += check("kids: SAVE: its own place at once, over another song it asks", ok && !kids_set_on() && kids_band());
+    hold(B_HOME); press(B_HOME); go_home(); frame();
+    press(B_SAVE); frame(); ok = kw.open == KW_SAVE; turn(EN_SELECT, 1); song.playing = 1; transport_req = 0;
+    press(B_SAVE); ok &= kw.wait && transport_req == 2u && !project_used(3);
+    song.playing = 0; transport_req = 0; frame();
+    bad += check("kids: SAVE on the band, SAVE again: it stops the band, then saves", ok && !kids_set_on() && project_used(3));
+    trk[3].step[4].hit = 1; trk[3].step[4].time = ST_NOTE;
     kids_tile_go(KT_SONGS);
-    ok = cur_page()->graph == GR_SLOTS && ui.act == 3u && song.g[G_SLOT] == 1;
-    press(B_OCTUP); ok &= ui.confirm == CF_LOAD_PROJ; press(B_OCTDN);
-    bad += check("kids: MY SONGS: a saved slot, LOAD asks before unsaved changes go", ok && trk[3].step[4].hit == 1u);
+    ok = kw.open == KW_SONGS && kw.slot == 3u; turn(EN_SELECT, -2); press(B_OCTUP); ok &= kids_set_on() && msg_is("NOTHING HERE YET");
+    turn(EN_SELECT, -1); press(B_OCTUP); ok &= kw.ask; press(B_OCTDN); ok &= trk[3].step[4].hit == 1u && !kw.ask;
+    press(B_OCTUP); press(B_OCTUP); frame();
+    bad += check("kids: MY SONGS: asks before unsaved changes go, then opens", ok && !trk[3].step[4].hit && msg_is("HERE IS ROCKET") &&
+                 kids_band() && proj_cur_slot() == 0u);
     kids_tile_go(KT_OVER);
     ok = ui.confirm == CF_CLEAR_ALL; press(B_OCTDN); ok &= !ui.confirm && trk[3].step[0].hit == 1u && kids_band();
     kids_tile_go(KT_OVER); press(B_OCTUP); frames(200);
     bad += check("kids: START OVER asks, NO keeps, YES clears, the saved song stays", ok && !trk[3].step[0].hit && project_used(0));
     kids_tile_go(KT_SPEED);
-    bad += check("kids: SPEED: KNOB 1 is the tempo", !ui.home && cur_page()->id[0] == G_BPM && cur_page()->scope == SC_GLOBAL);
+    v = song.g[G_BPM]; turn(EN_K1, 7); turn(EN_K2, 9); ok = song.g[G_BPM] == v + 7 && song.g[G_SWING] == 9;
+    press(B_OCTDN); ok &= song.g[G_BPM] == v && !song.g[G_SWING] && kids_band() && !kids_set_on();
+    kids_tile_go(KT_SPEED); turn(EN_K1, 7); press(B_OCTUP);
+    bad += check("kids: SPEED: KNOB 1 the speed, KNOB 2 BOUNCE, OCT- puts back, OCT+ keeps", ok && song.g[G_BPM] == v + 7 && !song.octave);
+    ok = kw_notes_now() == 0u && kb_pitch(&trk[0], 1, 0) == 53u && kb_pitch(&trk[0], 2, 0) == 55u;
+    bad += check("kids: a new song plays HAPPY notes: the white keys as they are, a black key the white one below", ok);
     track_select(3); kids_tile_go(KT_NOTES);
-    ok = ui.menu == KIDS_TILES && msg_is("DRUMS HAVE NO NOTES"); press(B_HOME);
-    track_select(1); kids_tile_go(KT_NOTES);
-    bad += check("kids: NOTES: the scale (KNOB 2); the drums have none", ok && cur_page()->id[1] == P_SCALE);
-    kids_tile_go(KT_LOUD);
-    bad += check("kids: LOUDNESS: the mixer", cur_page()->graph == GR_TRK);
+    ok = kids_set_on() && song.sel != 3u; turn(EN_K1, 1); ok &= kw_notes_now() == 1u;
+    for (i = 0; i < NTRK; i++) ok &= trk[i].p[P_SCALE] == 2 && trk[i].p[P_QUANT] == QN_SEQ;
+    turn(EN_K1, 9); ok &= !trk[0].p[P_SCALE] && !trk[0].p[P_QUANT] && kb_pitch(&trk[0], 1, 0) == 54u;
+    press(B_OCTDN); ok &= kw_notes_now() == 0u && song.sel == 3u;
+    bad += check("kids: NOTES: one choice for the whole band, from the drums too; OCT- puts it back", ok);
+    kids_tile_go(KT_NOTES); turn(EN_K1, 9); press(B_OCTUP); track_select(1);
+    trk[1].step[0].n = 1; trk[1].step[0].note[0] = 60; trk[1].step[0].time = ST_NOTE;
+    ok = !trk[0].p[P_SCALE]; kids_song_first(); ok &= !trk[0].p[P_SCALE];
+    bad += check("kids: a song with notes keeps the notes it was made with", ok);
+    for (i = 0; i < NTRK; i++) trk[i].p[P_LEVEL] = 100;
+    trk[1].p[P_MUTE] = 1; kids_tile_go(KT_LOUD);
+    turn(EN_K1, -5); turn(EN_K2, -5); turn(EN_K3, 1);   /* DRUMS BASS CHORDS */
+    ok = trk[3].p[P_LEVEL] == 95 && trk[1].p[P_LEVEL] == 101 && trk[0].p[P_LEVEL] == 95 && !trk[1].p[P_MUTE] && trk[2].p[P_LEVEL] == 100;
+    press(B_OCTDN); ok &= trk[3].p[P_LEVEL] == 100 && trk[0].p[P_LEVEL] == 100 && trk[1].p[P_MUTE] == 1;
+    bad += check("kids: LOUDNESS: KNOB 1..4 are the band's rows, QUIET is heard again when turned up", ok);
+    trk[1].p[P_MUTE] = 0;
+    kids_tile_go(KT_LOUD); press(B_FX); frames(320);
+    bad += check("kids: another button leaves the screen and does its own job", !kids_set_on() && !ui.home && cur_page()->fam == FAM_FX);
+    kids_tile_go(KT_SAVE); btn_down(B_SAVE); frames(60); btn_down(B_HOME); frames(1700); btn_up(B_SAVE); btn_up(B_HOME); frames(60);
+    bad += check("kids: HOME + SAVE over SAVE is START OVER?, nothing saved", ui.confirm == CF_CLEAR_ALL && !kids_set_on() && !project_used(1));
+    press(B_OCTDN);
+    for (ok = 1, i = 0; i < 6000u; i++) {              /* the screens: what is drawn on change is what a full redraw gives */
+        static const uint8_t B[8] = {B_OCTDN, B_OCTUP, B_SAVE, B_PLAY, B_HOME, B_OCTUP, B_OCTUP, B_FX};
+        uint32_t r = kids_rand() % 24u;
+        if (!kids_set_on() && kids_rand() % 2u) { ui.confirm = 0; if (ui.menu) menu_close(); kids_tile_go((uint32_t[]){0, 1, 3, 4, 5}[kids_rand() % 5u]); }
+        if (r < 8u) press(B[r]);
+        else if (r < 20u) turn(EN_K1 + kids_rand() % 4u, (int32_t)(kids_rand() % 9u) - 4);
+        else if (r == 20u) turn(EN_SELECT, kids_rand() % 2u ? 1 : -1);
+        else if (r == 21u) trk[kids_rand() % 4u].p[P_MUTE] ^= 1;
+        else if (r == 22u) trk[kids_rand() % 3u].step[kids_rand() % 16u].time = ST_REST;
+        else { transport_req = 0; song.playing = 0; }
+        if (kids_set_on() && i % 4u == 0u) {
+            ui.msg_t = 0; ui_draw(); memcpy(was, host_screen, sizeof was); ui.force = 1; ui_draw();
+            if (memcmp(was, host_screen, sizeof was)) { ok = 0; printf("ui:   drawn differently, press %u, screen %u\n", (unsigned)i, kw.open); break; }
+        }
+    }
+    bad += check("kids: 6000 random presses on the tiles' screens", ok);
+    memset(proj_slot, 0, sizeof proj_slot); memset(&kw, 0, sizeof kw);
+    fm1_in.buttons = 0; song.playing = 0; transport_req = 0; song.g[G_CLOCK] = 0; ui.confirm = 0; ui.menu = 0;
+    ui_power_on();
+    kids_ui = 0;
+    return bad;
+}
+
+/* Canoe: plain words on Felucca's own pages, and the short ways to LOUDNESS and SAVE (kids_words.c) */
+static int kids_fits(const char *tab, const aafont_t *f, int32_t w, uint32_t max)
+{
+    int ok = 1;
+    while (*tab) {
+        const char *to = tab + str_len(tab) + 1u, *p = to;
+        if (str_len(to) > max || (f && text_w(f, to) > w)) { ok = 0; printf("ui:   \"%s\" is too long\n", to); }
+        for (; f && *p; p++) if (*p == ' ' && !p[1]) ok = 0;
+        tab = to + str_len(to) + 1u;
+    }
+    return ok;
+}
+static int test_kids_words(void)
+{
+    static uint16_t was[240 * 240];
+    int bad = 0, ok;
+    uint32_t i;
+    char ti[24];
+    ui_power_on();
+    ui_message("STOP TO EDIT");
+    ok = msg_is("STOP TO EDIT") && str_eq(KIDS_WORD(KIDS_LABEL, "ATK"), "ATK");
+    kids_boot(); frame();
+    bad += check("kids words: Felucca's own without kids_boot", ok);
+    ok = grid_on(); page_title(ti); ok &= !strncmp(ti, "DRUMS", 5);
+    ui_message("STOP TO EDIT"); ok &= msg_is("PRESS PLAY TO STOP");
+    ui_say("ENGINE ", "X"); ok &= msg_is("SOUND X");
+    ok &= str_eq(KIDS_WORD(KIDS_LABEL, "LANE"), "DRUM") && str_eq(KIDS_WORD(KIDS_VALUE, "MAJ"), "HAPPY") && str_eq(KIDS_WORD(KIDS_LABEL, "NOPE"), "NOPE");
+    bad += check("kids words: the drum grid, a message, a card, and a word it does not have", ok);
+    ok = kids_fits(KIDS_LABEL, &AF_S, CARD_W - 3, 11) & kids_fits(KIDS_VALUE, &AF_S, CARD_W - 3, 13) &
+         kids_fits(KIDS_TITLE, 0, 0, 11) & kids_fits(KIDS_SAY, 0, 0, 23);
+    bad += check("kids words: every word fits its place", ok);
+    press(B_SAVE); frame(); ok = kids_set_on() && kw.open == KW_SAVE; press(B_HOME); frames(320);
+    bad += check("kids words: SAVE on the drum grid is the kids' SAVE", ok && !kids_set_on());
+    go_home(); frames(320); press(B_HOME); frame(); ok = kids_set_on() && kw.open == KW_LOUD;
+    press(B_EDIT); frame(); ok &= !kids_set_on() && !ui.home && cur_page()->graph == GR_TRK;
+    bad += check("kids words: HOME on the band is LOUDNESS, EDIT there Felucca's mixer", ok);
+    kids_tile_go(KT_SPEED); press(B_EDIT); frame();
+    bad += check("kids words: EDIT on SPEED is Felucca's clock", !kids_set_on() && !ui.home && cur_page()->scope == SC_GLOBAL);
+    for (ok = 1, i = 0; ok && i < 3000u; i++) {       /* every page: what is drawn on change is what a full redraw gives */
+        if (i % 12u == 0u) { ui.home = 0; ui.menu = 0; ui.confirm = 0; track_select(kids_rand() % NTRK); do ui.page = (uint8_t)(kids_rand() % NPAGES); while (!page_visible(ui.page)); page_entered(); }
+        turn(EN_K1 + kids_rand() % 4u, (int32_t)(kids_rand() % 9u) - 4);
+        frames(60); ui.msg_t = 0; ui.hot_t = 0; ui_draw(); ui_draw(); memcpy(was, host_screen, sizeof was); ui.force = 1; ui_draw();
+        /* (not the cards' numbers, rows 46 .. 63, and STEP's notes, which roll, as in Felucca) */
+        if (memcmp(was, host_screen, 46u * 480u) || ((cur_page()->scope != SC_STEP || grid_on()) &&
+            memcmp(was + 64 * 240, (uint16_t *)host_screen + 64 * 240, 176u * 480u))) { ok = 0; printf("ui:   drawn differently, step %u, page %u %s\n", (unsigned)i, ui.page, cur_page()->title); }
+    }
+    bad += check("kids words: 3000 turns over every page", ok);
+    ui.confirm = 0; ui.menu = 0; song.playing = 0; transport_req = 0; memset(proj_slot, 0, sizeof proj_slot); memset(&kw, 0, sizeof kw);
     ui_power_on();
     kids_ui = 0;
     return bad;
@@ -10666,6 +10776,7 @@ int main(void)
     bad += test_kids_boot();
     bad += test_kids_band();
     bad += test_kids_tiles();
+    bad += test_kids_words();
     bad += test_kids_loops();
     bad += test_kids_over();
 #if FELUCCA_SLICE

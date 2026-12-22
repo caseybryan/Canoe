@@ -34,7 +34,7 @@ static const uint16_t KK_COL[4] = {K_RED, K_GOLD, K_GREEN, K_BLUE};
 #define KB_KH 30
 
 static struct {
-    uint32_t head, row[NTRK], knob[4], tiles, loop[4], over, snd[4];
+    uint32_t head, row[NTRK], knob[4], tiles, loop[4], over, snd[4], set[5];
     uint8_t shown;                                     /* the band was the last frame's page */
 } kd __attribute__((section(".pool")));
 
@@ -68,6 +68,7 @@ static uint32_t kd_role(uint32_t c)
 {
     return drum_track(&trk[c]) ? KR_DRUMS : c == 0u ? KR_BASS : c == 1u ? KR_CHORDS : KR_TUNE;
 }
+static const char *kd_name(uint32_t c) { return KR_NAME[kd_role(c)]; }
 
 /* the header: play / stop, SPEED and its number, the four beats of the bar, REC, the battery. A message takes the place
  * of the speed and the beats */
@@ -369,7 +370,7 @@ static void kids_over_draw(void)
         bg = ux_mix(T_BG, col, 22);
         cv_rrect(0, 0, KB_RW, KO_CARD_H, 8, col, T_BG);
         cv_rrect(2, 2, KB_RW - 4, KO_CARD_H - 4, 6, bg, col);
-        kd_art((KB_RW - KA_TILE_PX) / 2, 6, KA_TILE_PX, st == KO_NEW ? KA_STAR[0] : KA_TILE[KT_OVER], col, bg);
+        kd_art((KB_RW - KA_TILE_PX) / 2, 6, KA_TILE_PX, st == KO_NEW ? KA_SONG[2] : KA_TILE[KT_OVER], col, bg);
         cv_text_in(0, 43, KB_RW, &AF_M, SAY[st], T_TEXT, bg);
         cv_text_in(0, 64, KB_RW, &AF_S, MORE[st], T_TEXT, bg);
         kd_end(4, KO_CARD_Y);
@@ -538,6 +539,8 @@ static void kids_snd_draw(void)
     }
 }
 #endif
+
+#include "kids_set_draw.c"                             /* what the tiles open */
 
 /* ------------------------------------------------------------ the tiles --- */
 #define KT_W 74

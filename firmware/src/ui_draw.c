@@ -499,7 +499,7 @@ static void span_names(const card_span_t *sp, int32_t v, char *val)
 }
 static void span_mod_dst(const card_span_t *sp, int32_t v, char *val)   /* MOD's DST: the track's (its engine's) names */
 {
-    str_cpy(val, mod_dst_name((const track_t *)sp->p, v), 16);
+    str_cpy(val, KIDS_WORD(KIDS_LABEL, mod_dst_name((const track_t *)sp->p, v)), 16);
 }
 static void span_fop(const card_span_t *sp, int32_t v, char *val)       /* FM6's operator pages: card ctx's byte = v */
 {
@@ -650,6 +650,7 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
                         int32_t ratio, uint32_t icon)
 {
     char key[48];
+    uint32_t auto_ic = icon == ICON_AUTO ? icon_for_label(label) : icon;   /* (by Felucca's name) */
     int hot = c == ui.hot_col && ui.hot_t, named = fmt_named, mot = card_mot_next && label[0], strip, snap;
     uint32_t kind = large_kind();                       /* MENU > LARGE: tall (draw_column_tall), or the label in M */
     uint8_t sig;
@@ -657,7 +658,7 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
     int32_t x, lx = 5, uw, room = COL_W - 8;
     const aafont_t *vf = &AF_M;
     uint32_t n, kn;
-    int32_t kid = kc_tag(val, &kn);
+    int32_t kid = kc_tag((val = KIDS_WORD(KIDS_VALUE, val)), &kn);
     card_span_t sp = card_span;                         /* (#251: what the knob shows, this card only) */
     card_span.fn = 0;
     fmt_named = 0;                                      /* (params.c: a name, for this card only) */
@@ -665,8 +666,8 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
     card_mot = (uint8_t)((card_mot & ~(1u << c)) | (uint32_t)mot << c);
     if (str_eq(unit, label))
         unit = "";                                      /* "BPM 124 BPM", "USB OFF USB": the label says it */
-    if (icon == ICON_AUTO)
-        icon = icon_for_label(label);
+    icon = auto_ic;
+    label = KIDS_WORD(KIDS_LABEL, label);               /* Canoe: plain words */
     str_cpy(key, label, 12);                            /* cache key: texts + colour + gauge */
     str_cpy(key + str_len(key), "|", 2);
     str_cpy(key + str_len(key), val, 14);
@@ -833,6 +834,10 @@ static void sound_name(const track_t *t, char *b)
         str_cpy(b, e->presets[t->preset % e->npresets].name, 16);
 }
 
+#if CANOE_KIDS
+static const char *kd_name(uint32_t c);                /* kids_draw.c: the track's name in the band */
+static void kd_head(void);                             /* .. and the band screen's header */
+#endif
 static void draw_foot(void)
 {
     char s[48], pn[16], ti[20], ln[24];
@@ -842,6 +847,10 @@ static void draw_foot(void)
     const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
     const char *ename = e->name, *help;
     int32_t x;
+#if CANOE_KIDS
+    if (kids_ui)                                       /* Canoe: DRUMS BASS CHORDS TUNE, not the engine */
+        ename = kd_name(song.sel);
+#endif
     sound_name(t, pn);
     if (ui.home)
         str_cpy(ti, "HOME", sizeof ti);
@@ -911,7 +920,7 @@ static void draw_foot(void)
         fmt_int(b + str_len(b), (int32_t)((len + 15u) / 16u));
         cv_text(8, 2, &AF_S, b, T_THEME);
         if (black_held(GK_ACC))
-            cv_text_r(232, 2, &AF_S, "ACCENT", T_ACCENT, T_BG);
+            cv_text_r(232, 2, &AF_S, kids_ui ? "LOUD" : "ACCENT", T_ACCENT, T_BG);
         else
             cv_key_hint(232 - kh_w(KC_KEYS, "STEPS"), 2, KC_KEYS, "STEPS", 1, T_BG);   /* the keys are the steps */
     } else {
@@ -936,11 +945,11 @@ static void draw_foot(void)
     }
     {   /* row 2: engine icon + name, sound, page title at the right with its icon before it (MIXER, PHRASES, SONG,
          * AUTOMATION); icons: their ink on the names' capitals */
-        uint32_t pi = ui.home ? ICON_NONE : page_icon(pg), ei = FELUCCA_ICONS ? engine_icon(ename) : ICON_NONE;
+        uint32_t pi = ui.home ? ICON_NONE : page_icon(pg), ei = FELUCCA_ICONS ? engine_icon(e->name) : ICON_NONE;
         int32_t r = 232, tx, ex, need = text_w(&AF_S, pn), ew = text_w(&AF_S, ename);
         ex = 8 + (FELUCCA_ICONS ? 12 + 5 : 0) + (ew < 80 ? ew : 80);   /* (where the engine's name ends) */
         tx = r - text_w(&AF_S, ti) - (pi != ICON_NONE ? 16 : 0);
-        if (!ui.home && pg->graph == GR_EVENTS && tx - 12 - (ex + 10) < need) {
+        if (!ui.home && pg->graph == GR_EVENTS && !kids_ui && tx - 12 - (ex + 10) < need) {
             str_cpy(ti + 4, ti + 10, sizeof ti - 4);    /* #93: "AUTOMATION 6/6" -> "AUTO 6/6" where the sound's name */
             tx = r - text_w(&AF_S, ti) - (pi != ICON_NONE ? 16 : 0);   /* would be cut (MENU > LARGE) */
         }
@@ -1204,9 +1213,9 @@ static void draw_columns(void)
         fmt_int(val, (int32_t)mod_ui_slot + 1);
         draw_column(0, "SLOT", val, "/4", VAL(0u), (int32_t)mod_ui_slot * 1000 / 3, mod_src_icon(MS_OFF));   /* (the mod icon) */
         card_span_by(span_names, N_MSRC, 0, MS_N - 1, 0);
-        draw_column(1, "SRC", N_MSRC[clamp(s, 0, MS_N - 1)], "", s ? VAL(1u) : T_DIM, -1, mod_src_icon(s));
+        draw_column(1, kids_ui ? "FROM" : "SRC", N_MSRC[clamp(s, 0, MS_N - 1)], "", s ? VAL(1u) : T_DIM, -1, mod_src_icon(s));
         card_span_by(span_mod_dst, t, 0, MD_N - 1, 0);
-        draw_column(2, "DST", mod_dst_name(t, d), "", d ? VAL(2u) : T_DIM, -1, mod_dst_icon(t, d));
+        draw_column(2, kids_ui ? "MOVES" : "DST", KIDS_WORD(KIDS_LABEL, mod_dst_name(t, d)), "", d ? VAL(2u) : T_DIM, -1, mod_dst_icon(t, d));
         param_format(&TP[id + 2u], a, val, &unit);
         card_span_of(&TP[id + 2u]);
         draw_column(3, "AMT", val, unit, a ? VAL(3u) : T_DIM, RATIO(&TP[id + 2u], a), mod_src_icon(MS_OFF));
@@ -1340,7 +1349,7 @@ static void draw_columns(void)
         card_span_of(d);
         if (vp == &TSEL->p[P_ATDST]) {                  /* AFTERTOUCH's DEST: as MOD's (the engine's names) */
             card_span_by(span_mod_dst, TSEL, 0, MD_N - 1, 0);
-            draw_column(c, d->label, mod_dst_name(TSEL, *vp), "", *vp ? VAL(c) : T_DIM, -1, mod_dst_icon(TSEL, *vp));
+            draw_column(c, d->label, KIDS_WORD(KIDS_LABEL, mod_dst_name(TSEL, *vp)), "", *vp ? VAL(c) : T_DIM, -1, mod_dst_icon(TSEL, *vp));
             continue;
         }
         if (vp == &TSEL->p[P_LRATE] && TSEL->p[P_LSYNC]) {   /* LFO 2 SYNC on: RATE does nothing, DIM (1.2) */
@@ -1659,6 +1668,13 @@ static void ui_draw_page(uint32_t counting)
         return;
     }
 #endif
+    if (kids_set_on() && !ui.confirm && !name_on()) {   /* Canoe: a tile's screen */
+        kids_set_draw();
+        if (ui.msg_t)
+            ui.msg_t--;
+        ui.force = 0;
+        return;
+    }
     if (kids_loop_on() && !ui.confirm && !name_on()) {  /* Canoe: a loop being recorded, over the page */
         kids_loop_draw();
         if (ui.msg_t)
@@ -1717,6 +1733,11 @@ static void ui_draw_page(uint32_t counting)
         if (ui.force)
             draw_frame();
         felucca_dbg.stage = 3;
+#if CANOE_KIDS
+        if (kids_ui && !ui.ml.on)
+            kd_head();                                  /* Canoe: SPEED and the beats, as on the band screen */
+        else
+#endif
         draw_head();
         felucca_dbg.stage = 4;
         draw_columns();

@@ -4,6 +4,28 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
 
 ## Unreleased
 
+- **Plain words on the drum grid.** The first screen now says KICK, SNARE, CLAP and HAT instead of BD, SD, CP and CH, and the
+  cards on top say STEP, DRUM, HIT and LOUD. The top line shows SPEED and the four beats, like the band screen.
+- **Plain words behind the other buttons too.** Sounds have a START, DROP, STAY and END. Effects are FUZZ, WIDE, ECHO and HALL.
+  Messages say what to do, like PRESS PLAY TO STOP.
+- **Two shortcuts.** Tap HOME on the band screen for LOUDNESS. Press SAVE on the drum grid for the picture SAVE.
+- **For grown-ups:** only the words on the screen changed; sounds, songs and the web editor use the same names as before. EDIT
+  on LOUDNESS opens Felucca's mixer (left and right, reverb), and EDIT on SPEED opens its clock page. The full menu (HOME held
+  twice) and the pages you see while holding a button keep Felucca's words.
+- **SAVE and MY SONGS have pictures.** Hold HOME and open SAVE, or just press SAVE on the band screen. There are four
+  places. Turn SELECT to pick a place and KNOB 1 to pick a picture: CAT, ROCKET, STAR, HEART, SUN, RAIN, GHOST or MOON.
+  OCT+ saves. If another song is in that place, it asks first. If the band is playing, it stops and then saves. MY SONGS
+  shows the same four pictures, and OCT+ opens one. If the song you are playing is not saved, it asks first.
+- **SPEED.** KNOB 1 goes from SLEEPY to SUPER FAST. KNOB 2 is BOUNCE. OCT+ keeps it, OCT- puts it back.
+- **NOTES: nothing sounds wrong.** A new song now starts with HAPPY notes, so every key you press fits. Turn KNOB 1 for SAD,
+  EASY (just 5 notes), COOL, SPOOKY, SPACE or ALL. The whole band changes together, and so do the loops you already made.
+  The keys that fit light up.
+- **LOUDNESS.** Four big bars, one for each track, and KNOB 1 to 4 move them.
+- **YOUR SONG IS BACK.** That is what the screen says when you switch on and your last song is there again. (The FM-1 keeps it
+  by itself when you stop playing for 10 seconds, as before.)
+- **For grown-ups:** songs are stored just as before. The picture is the song's name, so a web editor shows ROCKET, and a
+  song named something else keeps its name. Songs that already have notes keep the scale they were made with. NOTES is
+  Felucca's SCALE with QNT on SEQ; Felucca's own pages are still there under their buttons and menus.
 - **MY SOUNDS: play your own sounds.** On the band screen press EDIT. There is room for three sounds, and a BEAT that is
   always there. The sound is cut in pieces, and each white key plays one. The keys that play a piece glow.
 - **Four knobs.** KNOB 1 picks the SOUND. KNOB 2 CUTs it in 4, 8 or 16 pieces, or a piece for each loud HIT. WHOLE does not

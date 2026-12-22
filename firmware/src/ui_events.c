@@ -71,10 +71,14 @@ static void ev_name(const track_t *t, uint32_t id, char *b)
     const char *pre = id >= P_ATK && id <= P_ED_SHP ? "ENV " : id >= P_LRATE && id <= P_LD_AMP ? "LFO " : "";
     if (ev_sid(id)) {
         str_cpy(b, id == EV_CHANCE ? "CHANCE" : id == EV_RATCH ? "RATCH" : id == EV_VEL ? "VEL" : "NUDGE", 12);
+        if (kids_ui)
+            str_cpy(b, KIDS_WORD(KIDS_LABEL, b), 12);
         return;
     }
     str_cpy(b, pre, 12);
     str_cpy(b + str_len(b), id == P_LEVEL ? "LEVEL" : id == P_GLIDE ? "GLIDE" : track_desc(t, id)->label, 12 - str_len(b));
+    if (kids_ui)                                       /* Canoe: plain, one word (the card is narrow) */
+        str_cpy(b, KIDS_WORD(KIDS_LABEL, b + str_len(pre)), 12);
 }
 
 /* a step's CHANCE (kind EVK_CHANCE), RATCH (EVK_RATCH), NUDGE (EVK_NUDGE) or VEL (EVK_VEL): its value, its default

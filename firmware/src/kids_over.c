@@ -15,6 +15,8 @@ static struct {
 } ko __attribute__((section(".pool")));
 #define KO_HOLD_MS 1500u
 
+static int kids_set_on(void);                          /* kids_set.c */
+static void kids_set_close(void);
 static int kids_song_kept(void);                       /* kids_keep.c */
 static int kids_song_new(void);
 static int kids_song_back(void);
@@ -81,6 +83,8 @@ static int kids_over_input(uint32_t pressed, uint32_t notes, uint32_t now)
         }
         if (kids_snd_on())
             kids_snd_close(0);
+        if (kids_set_on())
+            kids_set_close();
         if (ui.menu)
             menu_close();
         ko.t0 = fm1_ms;

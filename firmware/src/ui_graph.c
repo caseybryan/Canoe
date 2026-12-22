@@ -265,12 +265,16 @@ static void graph_grid(const track_t *t, uint16_t c)
 {
     uint32_t l, i, len = (uint32_t)t->p[P_SLEN], base = ui.bank * 16u, mute = drum_mute[trk_index(t) % NPART];
     uint64_t locks = motion_lock_steps(trk_index(t));
-    int32_t y0 = 6;
+    int32_t y0 = 6, x0 = 40, dx = 12;                /* (the first step, from one to the next) */
+    if (kids_ui) {                                   /* Canoe: room for the drums' whole names */
+        x0 = 54;
+        dx = 11;
+    }
     for (i = 0; i < 16u && base + i < len; i++) {   /* a parameter lock: a mark over the step; CHANCE / RATCH / */
         if ((locks >> (base + i)) & 1u)               /* NUDGE set (1.5.1, DETAIL): a dot under it */
-            cv_rect(41 + (int32_t)i * 12, 1, 8, 2, T_ACCENT);
+            cv_rect(x0 + 1 + (int32_t)i * dx, 1, 8, 2, T_ACCENT);
         if (step_detailed(&seq_steps(t)[base + i]))
-            cv_rect(43 + (int32_t)i * 12, 3, 4, 2, c);
+            cv_rect(x0 + 3 + (int32_t)i * dx, 3, 4, 2, c);
     }
     for (l = 0; l < NLANE; l++) {
         int32_t y = y0 + 4 + (int32_t)l * 14;
@@ -281,27 +285,27 @@ static void graph_grid(const track_t *t, uint16_t c)
             cv_rrect(6, y, 228, 14, 3, T_RAISE, T_SURF);   /* (6 .. 234, as a list row; the hits 40 .. 230) */
         }
         GFX_HOOK_ALIGN(0, y + 2, 0, y + 12, AL_V, "drum lane label on its hits' line");
-        cv_text_on(10, y - 1, &AF_S, drum_lane_abbr(t, l), mu ? T_DIM : sel ? T_ACCENT : T_MID, row);   /* ink rows 2 .. 11, as the hits */
-        if (mu) {                                    /* (27 .. 39: between the name and the first hit) */
+        cv_text_on(10, y - 1, &AF_S, kids_ui ? drum_lane_name(t, l) : drum_lane_abbr(t, l), mu ? T_DIM : !sel ? T_MID : kids_ui ? T_TEXT : T_ACCENT, row);   /* ink rows 2 .. 11, as the hits */
+        if (mu && !kids_ui) {                                    /* (27 .. 39: between the name and the first hit) */
             GFX_HOOK_ALIGN(0, y, 0, y + 14, AL_V, "drum lane mute icon centred up/down");
             cv_icon_in(27, y, 0, 14, 12, ICON_MUTE, T_DIM, row);
         }
         for (i = 0; i < 16u && base + i < len; i++) {
             const step_t *st = &seq_steps(t)[base + i];
             uint32_t b = 1u << l;
-            int32_t x = 40 + (int32_t)i * 12;
+            int32_t x = x0 + (int32_t)i * dx;
             if ((step_lanes(st) & b) && step_ratchet(st) > 1u)
-                pr_split(x, y + 2, 10, 10, (step_accents(st) & b) ? ac : hc, step_ratchet(st));
+                pr_split(x, y + 2, dx - 2, 10, (step_accents(st) & b) ? ac : hc, step_ratchet(st));
             else if (step_lanes(st) & b)
-                cv_rrect(x, y + 2, 10, 10, 2, (step_accents(st) & b) ? ac : hc, row);
+                cv_rrect(x, y + 2, dx - 2, 10, 2, (step_accents(st) & b) ? ac : hc, row);
             else
                 cv_rect(x + 4, y + 6, 2, 2, i % 4u == 0u || sel ? T_MID : T_DIM);
             if (sel && base + i == ui.cursor)          /* the cursor: a 1 px frame */
-                cv_frame(x - 1, y + 1, 12, 12, T_TEXT);
+                cv_frame(x - 1, y + 1, dx, 12, T_TEXT);
         }
     }
     if (song.playing && t->seq_idx < len && t->seq_idx / 16u == ui.bank)
-        cv_rect(40 + (int32_t)(t->seq_idx % 16u) * 12, y0 - 1, 10, 3, T_TEXT);
+        cv_rect(x0 + (int32_t)(t->seq_idx % 16u) * dx, y0 - 1, dx - 2, 3, T_TEXT);
 }
 /* SEQ > DETAIL (1.5.1, Discussion #199): the cursor's 16 steps as four lanes, the knobs' order top to bottom, each
  * named on the left (the lane of the knob just turned in the accent): CHANCE a bar as high as the chance, RATCH the
@@ -313,14 +317,15 @@ static void graph_grid(const track_t *t, uint16_t c)
 #define SD_X0 36                                    /* the first step column (12 px each) */
 static void graph_detail(const track_t *t, uint16_t c)
 {
-    static const char *const NAME[4] = {"CHN", "RAT", "NDG", "VEL"};
+    static const char *const FEL[4] = {"CHN", "RAT", "NDG", "VEL"}, *const KIDS[4] = {"ODDS", "MORE", "MOVE", "LOUD"};
+    const char *const *NAME = kids_ui ? KIDS : FEL;
     static const uint8_t LY[4] = {4, 38, 62, 86}, LH[4] = {28, 18, 18, 28};
     uint32_t i, l, len = (uint32_t)t->p[P_SLEN], base = ui.bank * 16u, ncol;
     ncol = base < len ? (len - base < 16u ? len - base : 16u) : 0u;
     for (l = 0; l < 4u; l++) {
         int32_t yb = LY[l] + LH[l];
         cv_rect(SD_X0, yb, (int32_t)ncol * 12 + 1, 1, T_GRID);   /* the lane's floor */
-        cv_text_on(8, LY[l] + LH[l] / 2 - 8, &AF_S, NAME[l], ui.hot_t && ui.hot_col == l ? T_ACCENT : T_MID, T_SURF);
+        cv_text_on(kids_ui ? 3 : 8, LY[l] + LH[l] / 2 - 8, &AF_S, NAME[l], ui.hot_t && ui.hot_col == l ? T_ACCENT : T_MID, T_SURF);
     }
     for (i = 0; i < ncol; i++) {
         uint32_t si = base + i;
@@ -520,11 +525,11 @@ static void graph_mod(const track_t *t, uint16_t c)
         GFX_HOOK_ALIGN(0, y, 0, y + 17, AL_V, "mod row text centred up/down");
         cv_text_on(14, y + CAP_IN(M, 17), &AF_M, b, sel ? T_INK : T_MID, bg);
         GFX_HOOK_ALIGN(0, y, 0, y + 17, AL_V, "mod row text centred up/down");
-        cv_text_on(30, y + CAP_IN(M, 17), &AF_M, N_MSRC[clamp(p[0], 0, MS_N - 1)], col, bg);
+        cv_text_on(30, y + CAP_IN(M, 17), &AF_M, KIDS_WORD(KIDS_VALUE, N_MSRC[clamp(p[0], 0, MS_N - 1)]), col, bg);
         cv_line(84, y + 8, 98, y + 8, col);              /* an arrow */
         cv_line(94, y + 4, 98, y + 8, col);
         cv_line(94, y + 12, 98, y + 8, col);
-        cv_text_on(106, y + CAP_IN(M, 17), &AF_M, mod_dst_name(t, p[1]), col, bg);
+        cv_text_on(106, y + CAP_IN(M, 17), &AF_M, KIDS_WORD(KIDS_LABEL, mod_dst_name(t, p[1])), col, bg);
         param_format(&TP[P_M1AMT], p[2], b, &unit);
         GFX_HOOK_ALIGN(0, y, 0, y + 17, AL_V, "mod row text centred up/down");
         x = cv_text_on(172, y + CAP_IN(M, 17), &AF_M, b, col, bg) + 2;
@@ -1155,7 +1160,7 @@ static void page_title(char *ti)
             if (i == ui.page)
                 k = n;
         }
-    str_cpy(ti, pt ? pt : grid_on() && !detail_on() ? "GRID" : pg->title, 12);
+    str_cpy(ti, KIDS_WORD(KIDS_TITLE, pt ? pt : grid_on() && !detail_on() ? "GRID" : pg->title), 12);
     if (n > 1) {
         str_cpy(ti + str_len(ti), " ", 4);
         fmt_int(ti + str_len(ti), (int32_t)k);
@@ -1165,7 +1170,7 @@ static void page_title(char *ti)
     if (pg->graph == GR_ROLL && !drum_track(t) && !detail_on()) {   /* the piano roll: its tinted rows' scale ("C MIN") */
         str_cpy(ti, N_NOTE[(uint32_t)t->p[P_ROOT] % 12u], 4);
         str_cpy(ti + str_len(ti), " ", 4);
-        str_cpy(ti + str_len(ti), N_SCALE[clamp(t->p[P_SCALE], 0, (int32_t)(sizeof N_SCALE / sizeof N_SCALE[0]) - 1)], 8);
+        str_cpy(ti + str_len(ti), KIDS_WORD(KIDS_VALUE, N_SCALE[clamp(t->p[P_SCALE], 0, (int32_t)(sizeof N_SCALE / sizeof N_SCALE[0]) - 1)]), 8);
     }
 }
 /* the strip's title: L centred (M when L lacks a glyph or is too wide) */
@@ -1314,6 +1319,8 @@ static void note_line(int32_t y, const char *s, uint16_t fg)   /* centred S; "[K
 static void panel_note(const char *a, const char *b, const char *c)
 {
     GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H, "panel note centred");
+    a = KIDS_WORD(KIDS_SAY, a);
+    if (b) b = KIDS_WORD(KIDS_SAY, b);
     cv_text_in(0, 30, 240, &AF_M, a, T_TEXT, T_SURF);
     if (b) note_line(60, b, T_MID);
     if (c) note_line(82, c, T_DIM);
@@ -1473,16 +1480,16 @@ static void graph_events(void)
         if (c >> 8 == EVK_ADD) {
             ev_fix();
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
-            cv_text_on(14, y + LIST_TY, &AF_M, ui.ev_id == EV_CHANCE ? "+ ADD CHANCE" : ui.ev_id == EV_RATCH ?
+            cv_text_on(14, y + LIST_TY, &AF_M, KIDS_WORD(KIDS_SAY, ui.ev_id == EV_CHANCE ? "+ ADD CHANCE" : ui.ev_id == EV_RATCH ?
                        "+ ADD RATCH" : ui.ev_id == EV_NUDGE ? "+ ADD NUDGE" : ui.ev_id == EV_VEL ?
-                       (ui.ev_vel ? "+ HIDE VEL" : "+ SHOW VEL") : "+ ADD LOCK", sel ? T_INK : T_DIM, bg);
+                       (ui.ev_vel ? "+ HIDE VEL" : "+ SHOW VEL") : "+ ADD LOCK"), sel ? T_INK : T_DIM, bg);
             break;
         }
         if (c >> 8 == EVK_TOP) {                     /* PLAY ON / OFF, the counts: "EVENT 3  LOCK 2" */
             char b[24];
-            str_cpy(b, "EVENT ", sizeof b);
+            str_cpy(b, KIDS_WORD(KIDS_SAY, "EVENT "), sizeof b);
             fmt_int(b + str_len(b), (int32_t)(motion_count(t) - motion_lock_count(t)));
-            str_cpy(b + str_len(b), "  LOCK ", sizeof b - str_len(b));
+            str_cpy(b + str_len(b), KIDS_WORD(KIDS_SAY, "  LOCK "), sizeof b - str_len(b));
             fmt_int(b + str_len(b), (int32_t)motion_lock_count(t));
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
             cv_text_on(14, y + LIST_TY, &AF_M, "PLAY", sel ? T_INK : T_MID, bg);
@@ -1495,10 +1502,10 @@ static void graph_events(void)
         }
         if (c >> 8 == EVK_QNT) {                     /* QUANTIZE ON / OFF (1.2), the steps nudged: "NUDGED 3" */
             char b[16];
-            str_cpy(b, "NUDGED ", sizeof b);
+            str_cpy(b, KIDS_WORD(KIDS_SAY, "NUDGED "), sizeof b);
             fmt_int(b + str_len(b), (int32_t)ev_nudged(t));
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
-            cv_text_on(14, y + LIST_TY, &AF_M, "QUANTIZE", sel ? T_INK : T_MID, bg);
+            cv_text_on(14, y + LIST_TY, &AF_M, KIDS_WORD(KIDS_SAY, "QUANTIZE"), sel ? T_INK : T_MID, bg);
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
             cv_text_on(EV_NX, y + LIST_TY, &AF_M, t->p[P_SQNT] ? "ON" : "OFF", sel ? T_INK : T_TEXT, bg);
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
@@ -1519,8 +1526,8 @@ static void graph_events(void)
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
             cv_text_on(EV_SX, y + LIST_TY, &AF_M, b, sel ? T_INK : T_MID, bg);
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
-            cv_text_on(EV_NX, y + LIST_TY, &AF_M, kd == EVK_CHANCE ? (v > 100 ? "COND" : "CHANCE") : kd == EVK_RATCH ? "RATCH" :
-                       kd == EVK_VEL ? "VEL" : "NUDGE", sel ? T_INK : vc, bg);
+            cv_text_on(EV_NX, y + LIST_TY, &AF_M, KIDS_WORD(KIDS_LABEL, kd == EVK_CHANCE ? (v > 100 ? "COND" : "CHANCE") :
+                       kd == EVK_RATCH ? "RATCH" : kd == EVK_VEL ? "VEL" : "NUDGE"), sel ? T_INK : vc, bg);
             if (kd == EVK_CHANCE) {                  /* (1.5.5: "STEP 05 COND  1:4") */
                 ev_value(y, b, ev_chance_fmt(b, v), sel ? T_INK : vc, bg);
                 continue;
@@ -1547,7 +1554,7 @@ static void graph_events(void)
             b[1] = (char)('0' + ((e->place & 63u) + 1u) % 10u);
             b[2] = 0;
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
-            cv_text_on(14, y + LIST_TY, &AF_M, lock ? "LOCK" : "AUTO", sel ? T_INK : lock ? T_ACCENT : T_MID, bg);
+            cv_text_on(14, y + LIST_TY, &AF_M, KIDS_WORD(KIDS_SAY, lock ? "LOCK" : "AUTO"), sel ? T_INK : lock ? T_ACCENT : T_MID, bg);
             GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
             cv_text_on(EV_SX, y + LIST_TY, &AF_M, b, sel ? T_INK : T_MID, bg);
             param_format(d, e->value, b, &unit);
@@ -1759,9 +1766,9 @@ static void draw_tracks(void)
             char v[8];
             uint16_t pc = hot == 2u ? T_ACCENT : vc, rc = hot == 3u ? T_ACCENT : vc;
             GFX_HOOK_ALIGN(15 - KNOB_SMALL_R, 0, 15 + KNOB_SMALL_R, 0, AL_H, "mixer caption over its knob");
-            cv_text_in(15 - KNOB_SMALL_R, 72, 2 * KNOB_SMALL_R, &AF_S, "PAN", T_DIM, T_SURF);   /* (by their ink) */
+            cv_text_in(15 - KNOB_SMALL_R - (kids_ui ? 3 : 0), 72, 2 * KNOB_SMALL_R, &AF_S, kids_ui ? "SIDE" : "PAN", T_DIM, T_SURF);   /* (by their ink) */
             GFX_HOOK_ALIGN(42 - KNOB_SMALL_R, 0, 42 + KNOB_SMALL_R, 0, AL_H, "mixer caption over its knob");
-            cv_text_in(42 - KNOB_SMALL_R, 72, 2 * KNOB_SMALL_R, &AF_S, "REV", T_DIM, T_SURF);
+            cv_text_in(42 - KNOB_SMALL_R, 72, 2 * KNOB_SMALL_R, &AF_S, kids_ui ? "HALL" : "REV", T_DIM, T_SURF);
             knob(15 - KNOB_SMALL_R, KS_Y, KNOB_SMALL_R, KNOB_SMALL_COV, KNOB_SMALL_ANG, pan, -64, 63, pc);
             knob(42 - KNOB_SMALL_R, KS_Y, KNOB_SMALL_R, KNOB_SMALL_COV, KNOB_SMALL_ANG, rv, 0, 127, rc);
             v[0] = '+';                              /* the cards' numbers, without the % */
@@ -2227,7 +2234,7 @@ static void graph_song(void)
         for (i = 0; i < 4u && !graph_project_used(i); i++)
             ;
         cv_free_hint(SG_X0, ly + AF_M_CAP_Y + AF_M_CAP_H - AF_S_CAP_Y - AF_S_CAP_H,   /* (a key hint: S) */
-                     i < 4u ? "[K3] ADD SECTION" : "[SAVE] PROJECT A-D", T_MID, T_SURF, x0 - 10 - SG_X0);
+                     KIDS_WORD(KIDS_SAY, i < 4u ? "[K3] ADD SECTION" : "[SAVE] PROJECT A-D"), T_MID, T_SURF, x0 - 10 - SG_X0);
     }
 }
 static void draw_graph(void)
