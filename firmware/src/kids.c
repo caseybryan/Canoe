@@ -48,6 +48,9 @@ static int kids_drums_open(void)
 #if CANOE_KIDS && FELUCCA_SLICE
 static void kids_snd_come(uint32_t k);
 #endif
+#if CANOE_KIDS
+static void kids_song_first(void);                     /* kids_keep.c */
+#endif
 static __attribute__((unused)) void kids_boot(void)
 {
 #if CANOE_KIDS
@@ -56,6 +59,9 @@ static __attribute__((unused)) void kids_boot(void)
     slc_white = 1;                               /* the pieces of a sound on the white keys (kids_snd.c) */
     smp_come = kids_snd_come;
 #endif
+    kids_song_first();
+    if (ui.msg_t && str_eq(ui.msg, "RESTORED"))
+        ui_message("YOUR SONG IS BACK");
     (void)kids_drums_open();
 #endif
 }
@@ -118,67 +124,19 @@ static uint8_t kids_menu(void) { return kids_ui ? KIDS_TILES : 1u; }   /* what H
 static void menu_close(void);
 static void enc_drop(void);
 static void confirm_open(uint32_t kind, uint32_t trk);
-static void kids_go(uint32_t graph, uint32_t fam, uint32_t act)        /* a page, its action picked (OCT+ does it) */
-{
-    uint32_t i;
-    for (i = 0; i < NPAGES - 1u && (PAGES[i].graph != graph || PAGES[i].fam != fam); i++)
-        ;
-    menu_close();
-    ui.page = (uint8_t)i;
-    ui.fam_last[fam] = ui.page;
-    ui.home = 0;
-    page_entered();
-    ui.act = (uint8_t)act;
-}
-/* a project slot 0..3 that is used (or free): the current one if it is, else the first; 4 none */
-static uint32_t kids_slot(int used)
-{
-    uint32_t i, cur = ((uint32_t)song.g[G_SLOT] - 1u) & 3u;
-    if ((project_used(cur) != 0) == used)
-        return cur;
-    for (i = 0; i < 4u && (project_used(i) != 0) != used; i++)
-        ;
-    return i;
-}
-/* a tile opened: each goes to what Felucca already has for it */
+static void kids_set_open(uint32_t what);
+/* a tile opened: START OVER asks (kids_over.c), the others have a screen each (kids_set.c) */
 static void kids_tile_open(void)
 {
-    uint32_t s;
-    switch (kids_tile) {
-    case 0:                                            /* SAVE: a free slot (all used: the current one, it asks first) */
-        if ((s = kids_slot(0)) < 4u)
-            song.g[G_SLOT] = (int16_t)(s + 1u);
-        kids_go(GR_SLOTS, FAM_SAVE, 4);
-        break;
-    case 1:                                            /* MY SONGS: the saved ones, LOAD picked */
-        if ((s = kids_slot(1)) >= 4u) {
-            ui_message("NO SAVED SONGS YET");
-            break;
-        }
-        song.g[G_SLOT] = (int16_t)(s + 1u);
-        kids_go(GR_SLOTS, FAM_SAVE, 3);
-        break;
-    case 2:                                            /* START OVER: asked first (kids_over.c) */
+#if CANOE_KIDS
+    static const uint8_t TO[6] = {1, 2, 0, 3, 4, 5};   /* KW_* */
+    if (TO[kids_tile % 6u])
+        kids_set_open(TO[kids_tile % 6u]);
+    else {
         menu_close();
         confirm_open(CF_CLEAR_ALL, 0);
-        break;
-    case 3:
-        kids_go(GR_NONE, FAM_TRK, 0);                  /* SPEED: CLOCK */
-        ui_message("TURN KNOB 1");
-        break;
-    case 4:                                            /* NOTES: the scale of the track on the keys */
-        if (drum_track(TSEL)) {
-            ui_message("DRUMS HAVE NO NOTES");
-            break;
-        }
-        kids_go(GR_SCALE, FAM_SCL, 0);
-        ui_message("TURN KNOB 2");
-        break;
-    default:                                           /* LOUDNESS: the MIXER */
-        kids_go(GR_TRK, FAM_TRK, 0);
-        ui_message("TURN KNOB 1");
-        break;
     }
+#endif
 }
 /* any knob moves (SELECT is the one the screen names), OCT+ opens, OCT- goes back */
 static void kids_tiles_input(uint32_t up, uint32_t dn)
@@ -198,6 +156,11 @@ static void kids_tiles_input(uint32_t up, uint32_t dn)
 
 #if CANOE_KIDS
 static uint32_t keys_mode(void);
+static int32_t accel(uint32_t role, int32_t s, int32_t range);
+static uint32_t proj_cur_slot(void);                   /* kids_keep.c */
+static int proj_changed(void);
+static int kids_saves_stay(void);
+static void project_load(uint32_t slot);
 /* a pass whose buttons a kids screen took (ui_input returns): one down now is no tap or hold later, no layer is open */
 static int kids_taken(uint32_t now)
 {
@@ -220,4 +183,5 @@ static int kids_snd_on(void) { return 0; }
 static void kids_snd_close(int keep) { (void)keep; }
 #endif
 #include "kids_over.c"           /* HOME + SAVE held: start over, and the old song back */
+#include "kids_set.c"            /* the tiles' screens: SAVE, MY SONGS, SPEED, NOTES, LOUDNESS */
 #endif

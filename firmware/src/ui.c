@@ -41,10 +41,12 @@ static uint32_t user_of(const track_t *t)    /* user preset slot its sound came 
 #if CANOE_KIDS
 static int kids_loop_on(void);               /* .. (kids_loop.c): the loop screen is up, the keys are notes */
 static int kids_snd_on(void);                /* .. (kids_snd.c): MY SOUNDS is up, so too */
-#define KIDS_LOOP_ON (kids_loop_on() || kids_snd_on())
+static int kids_set_on(void);                /* .. (kids_set.c): a tile's screen is up, so too */
+#define KIDS_LOOP_ON (kids_loop_on() || kids_snd_on() || kids_set_on())
 #else
 #define KIDS_LOOP_ON 0
 #define kids_snd_on() 0
+#define kids_set_on() 0
 #endif
 static int kids_band(void);                  /* Canoe (kids.c): HOME is the band screen */
 static const param_desc_t *kids_param(uint32_t k, int16_t **vp);

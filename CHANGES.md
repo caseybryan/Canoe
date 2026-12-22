@@ -4,6 +4,20 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
 
 ## Unreleased
 
+- **SAVE and MY SONGS have pictures.** Hold HOME and open SAVE, or just press SAVE on the band screen. There are four
+  places. Turn SELECT to pick a place and KNOB 1 to pick a picture: CAT, ROCKET, STAR, HEART, SUN, RAIN, GHOST or MOON.
+  OCT+ saves. If another song is in that place, it asks first. If the band is playing, it stops and then saves. MY SONGS
+  shows the same four pictures, and OCT+ opens one. If the song you are playing is not saved, it asks first.
+- **SPEED.** KNOB 1 goes from SLEEPY to SUPER FAST. KNOB 2 is BOUNCE. OCT+ keeps it, OCT- puts it back.
+- **NOTES: nothing sounds wrong.** A new song now starts with HAPPY notes, so every key you press fits. Turn KNOB 1 for SAD,
+  EASY (just 5 notes), COOL, SPOOKY, SPACE or ALL. The whole band changes together, and so do the loops you already made.
+  The keys that fit light up.
+- **LOUDNESS.** Four big bars, one for each track, and KNOB 1 to 4 move them.
+- **YOUR SONG IS BACK.** That is what the screen says when you switch on and your last song is there again. (The FM-1 keeps it
+  by itself when you stop playing for 10 seconds, as before.)
+- **For grown-ups:** songs are stored just as before. The picture is the song's name, so a web editor shows ROCKET, and a
+  song named something else keeps its name. Songs that already have notes keep the scale they were made with. NOTES is
+  Felucca's SCALE with QNT on SEQ; Felucca's own pages are still there under their buttons and menus.
 - **MY SOUNDS: play your own sounds.** On the band screen press EDIT. There is room for three sounds, and a BEAT that is
   always there. The sound is cut in pieces, and each white key plays one. The keys that play a piece glow.
 - **Four knobs.** KNOB 1 picks the SOUND. KNOB 2 CUTs it in 4, 8 or 16 pieces, or a piece for each loud HIT. WHOLE does not

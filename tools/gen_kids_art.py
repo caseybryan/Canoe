@@ -123,6 +123,63 @@ def loud(p):
         p.box(x - .19, y - .15, x + .19, y + .15, .07)
 
 
+def cat(p):
+    p.poly([(-.82, -.95), (-.82, .1), (-.1, -.45)])
+    p.poly([(.82, -.95), (.82, .1), (.1, -.45)])
+    p.oval(-.85, -.6, .85, .88)
+    for s in (-1, 1):
+        p.oval(s * .36 - .13, -.12, s * .36 + .13, .2, ink=0)
+        p.line([(s * .3, .5), (0, .42)], .08, ink=0)
+    p.poly([(-.14, .28), (.14, .28), (0, .46)], ink=0)
+
+
+def rocket(p):
+    p.poly([(-.3, .1), (-.78, .62), (-.3, .5)])
+    p.poly([(.3, .1), (.78, .62), (.3, .5)])
+    p.oval(-.38, -1.0, .38, .75)
+    p.box(-.38, .42, .38, .9, 0, ink=0)
+    p.oval(-.17, -.45, .17, -.11, ink=0)
+    p.poly([(-.2, .52), (.2, .52), (0, 1.0)])
+
+
+def heart(p):
+    p.oval(-.92, -.78, .06, .2)
+    p.oval(-.06, -.78, .92, .2)
+    p.poly([(-.85, -.05), (.85, -.05), (0, .88)])
+    p.box(-.4, -.3, .4, .1, .1)
+
+
+def sun(p):
+    p.oval(-.48, -.48, .48, .48)
+    for i in range(8):
+        a = i * math.pi / 4
+        p.line([(.68 * math.cos(a), .68 * math.sin(a)), (.88 * math.cos(a), .88 * math.sin(a))], .17)
+
+
+def rain(p):
+    p.oval(-.92, -.45, -.1, .22)
+    p.oval(-.5, -.85, .4, .1)
+    p.oval(.05, -.55, .92, .22)
+    p.box(-.6, -.2, .6, .22, .1)
+    for x in (-.45, .05, .55):
+        p.line([(x, .48), (x - .16, .85)], .15)
+
+
+def ghost(p):
+    p.oval(-.7, -.92, .7, .5)
+    p.box(-.7, -.2, .7, .7, 0)
+    for x in (-.47, 0, .47):
+        p.oval(x - .23, .45, x + .23, .92)
+    for s in (-1, 1):
+        p.oval(s * .28 - .14, -.4, s * .28 + .14, -.02, ink=0)
+    p.oval(-.12, .12, .12, .36, ink=0)
+
+
+def moon(p):
+    p.oval(-.9, -.9, .9, .9)
+    p.oval(-.25, -1.05, 1.35, .55, ink=0)
+
+
 def disc(p):
     p.oval(-1, -1, 1, 1)
 
@@ -130,7 +187,8 @@ def disc(p):
 SMALL, BIG, TILE = 18, 26, 36
 ART = ([("KA_TRK_S", SMALL, f) for f in (drums, bass, chords, tune)] +
        [("KA_TRK_L", BIG, f) for f in (drums, bass, chords, tune)] +
-       [("KA_TILE", TILE, f) for f in (save, songs, over, speed, notes, loud)] + [("KA_DISC", 42, disc), ("KA_STAR", TILE, tune)])
+       [("KA_TILE", TILE, f) for f in (save, songs, over, speed, notes, loud)] + [("KA_DISC", 42, disc)] +
+       [("KA_SONG", TILE, f) for f in (cat, rocket, tune, heart, sun, rain, ghost, moon)])
 
 
 def nibbles(px, fn):

@@ -46,6 +46,37 @@ static int kids_song_copy(project_store_t *d, kids_more_t *m)
     }
     return 1;
 }
+static uint32_t proj_cur_slot(void) { return proj_cur; }   /* the place the song came from or went to; 4 up: none */
+static int kids_saves_stay(void)                       /* a save is still there after power-off */
+{
+#if FELUCCA_FLASH
+    return flash_ok != 0u;
+#else
+    return 0;
+#endif
+}
+/* a new song plays HAPPY notes (kids_set.c), so no key sounds wrong: only where nothing is written and no scale was ever
+ * picked. A song that has notes stays as it was made */
+static void kids_song_tuned(void)
+{
+    uint32_t i;
+    int same = !proj_changed();
+    if (!kids_song_empty())
+        return;
+    for (i = 0; i < NTRK; i++)
+        if (trk[i].p[P_SCALE] || trk[i].p[P_QUANT])
+            return;
+    kids_notes_put(0);
+    if (same)
+        proj_kept_now();                               /* (nothing of the kid's to save) */
+}
+static void kids_song_first(void)                      /* power-on: .. and nothing to write to the flash either */
+{
+    int same = autosave_sig() == as.saved;
+    kids_song_tuned();
+    if (same)
+        as.saved = as.seen = autosave_sig();
+}
 /* START OVER, YES: everything as at the first power-on (project_new). 0: refused, nothing changed */
 static int kids_song_new(void)
 {
@@ -60,6 +91,7 @@ static int kids_song_new(void)
     if (project_new())
         return 0;
     song.octave = 0;
+    kids_song_tuned();
     kk.sig = autosave_sig();
     return 1;
 }

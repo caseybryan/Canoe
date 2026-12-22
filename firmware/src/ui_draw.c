@@ -1659,6 +1659,13 @@ static void ui_draw_page(uint32_t counting)
         return;
     }
 #endif
+    if (kids_set_on() && !ui.confirm && !name_on()) {   /* Canoe: a tile's screen */
+        kids_set_draw();
+        if (ui.msg_t)
+            ui.msg_t--;
+        ui.force = 0;
+        return;
+    }
     if (kids_loop_on() && !ui.confirm && !name_on()) {  /* Canoe: a loop being recorded, over the page */
         kids_loop_draw();
         if (ui.msg_t)
