@@ -502,3 +502,34 @@ EXPORT uint32_t web_screen_draws(void) { return web_draws; }
 EXPORT uint32_t web_now_ms(void) { return fm1_ms; }
 EXPORT uint32_t web_playing(void) { return song.playing; }
 EXPORT uint32_t web_sample_rate(void) { return FS; }
+
+/* Canoe: a sound for user slot k from the page (web/emu/sounds.js), as the editor's SMP_BEGIN / WRITE / END put one on
+ * the FM-1: the header sector erased first and the header written last, once its data's CRC is right. The page writes
+ * the slot's image (header, data from 512 on) to web_smp_buf. 0 done, else what was wrong */
+static uint8_t web_smp[SMP_USER_SIZE];
+EXPORT uint8_t *web_smp_buf(void) { return web_smp; }
+EXPORT uint32_t web_smp_put(uint32_t k)
+{
+    const smp_user_hdr_t *h = (const smp_user_hdr_t *)web_smp;
+    uint32_t base = SMP_USER_BASE + k * SMP_USER_SIZE, i;
+    if (k >= SMP_USER_SLOTS || !web_booted)
+        return 1;
+    if (h->magic != SMP_USER_MAGIC || h->version != 1 || !h->nz || h->nz > 16u || h->data_len > SMP_USER_SIZE - SMP_USER_DATA)
+        return 2;
+    if (st_crc32(web_smp + SMP_USER_DATA, h->data_len) != h->crc)
+        return 3;
+    usr_nz[k] = 0;
+    for (i = 0; i < 16u; i++)
+        usr_zone[k][i].n = 0;                             /* (editor.c ed_smp_erase: a sounding voice ends) */
+    for (i = 0; i < SMP_USER_DATA + h->data_len; i += 4096u)
+        (void)st_erase(base + i);
+    (void)st_prog(base + SMP_USER_DATA, web_smp + SMP_USER_DATA, h->data_len);
+    (void)st_prog(base, web_smp, sizeof *h);
+    smp_user_scan(k);
+    if (!usr_nz[k])
+        return 5;
+    if (smp_come)
+        smp_come(k);
+    return 0;
+}
+EXPORT uint32_t web_smp_used(void) { return (uint32_t)(usr_nz[0] != 0) | (uint32_t)(usr_nz[1] != 0) << 1 | (uint32_t)(usr_nz[2] != 0) << 2; }

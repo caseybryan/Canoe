@@ -616,9 +616,14 @@ static const preset_t SLICE_PRESETS[] = {
     {"STUTTER", {0, 1, 0, 0, SLC_GATE, 0, 90, 110}, {0, 127, 127, 12}, 0, 0, FX(10, 0, 20, 10), PAT(10)},
 };
 
-/* the lowest key is slice 0 (C4 + ROOT), no scale */
+/* Canoe (kids_snd.c): the white keys play the slices in order from the left, the black ones go on after them (16..26),
+ * whatever the octave; off (stock): the lowest key is slice 0 (C4 + ROOT), a semitone each. No scale */
+static uint8_t slc_white;
+static const uint8_t SLC_KEY[27] = {0, 16, 1, 17, 2, 18, 3, 4, 19, 5, 20, 6, 7, 21, 8, 22, 9, 23, 10, 11, 24, 12, 25, 13, 14, 26, 15};
 static int32_t slice_keys(const track_t *t, uint32_t k)
 {
+    if (slc_white)
+        return SLC_BASE + t->p[P_ROOT] + SLC_KEY[k % 27u];
     return clamp(SLC_BASE + t->p[P_ROOT] + 12 * song.octave + (int32_t)k, 0, 127);
 }
 

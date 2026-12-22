@@ -45,10 +45,17 @@ static int kids_drums_open(void)
     return 1;
 }
 
+#if CANOE_KIDS && FELUCCA_SLICE
+static void kids_snd_come(uint32_t k);
+#endif
 static __attribute__((unused)) void kids_boot(void)
 {
 #if CANOE_KIDS
     kids_ui = 1;
+#if FELUCCA_SLICE
+    slc_white = 1;                               /* the pieces of a sound on the white keys (kids_snd.c) */
+    smp_come = kids_snd_come;
+#endif
     (void)kids_drums_open();
 #endif
 }
@@ -206,5 +213,11 @@ static int kids_taken(uint32_t now)
     return 1;
 }
 #include "kids_loop.c"           /* REC: a loop with a 4-3-2-1 count-in */
+#if FELUCCA_SLICE
+#include "kids_snd.c"            /* EDIT: MY SOUNDS, the sample player */
+#else
+static int kids_snd_on(void) { return 0; }
+static void kids_snd_close(int keep) { (void)keep; }
+#endif
 #include "kids_over.c"           /* HOME + SAVE held: start over, and the old song back */
 #endif

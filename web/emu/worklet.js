@@ -81,6 +81,7 @@ if (typeof registerProcessor === "function") {
           this.ex = ex;
           this.sentWrites = ex.web_flash_writes_count();
           this.port.postMessage({ type: "ready", rate: ex.web_sample_rate() });
+          this.sounds();
         } catch (err) {
           this.port.postMessage({ type: "error", message: String(err && err.message || err) });
         }
@@ -92,8 +93,15 @@ if (typeof registerProcessor === "function") {
       else if (m.type === "enc") ex.web_enc(m.role, m.n | 0);
       else if (m.type === "master") ex.web_master(m.value | 0);
       else if (m.type === "midi") ex.web_midi(m.data[0] | 0, m.data[1] | 0, m.data[2] | 0);
+      else if (m.type === "sound") {                  // Canoe: a user sample slot's bytes (sounds.js slotImage)
+        new Uint8Array(ex.memory.buffer, ex.web_smp_buf(), m.image.length).set(m.image);
+        this.sounds({ slot: m.slot, rc: ex.web_smp_put(m.slot) });
+      }
       else if (m.type === "visible") this.period = m.on ? 1 / 30 : 1 / 4;
     }
+
+    // which of the three sound places hold one, and how the last one sent went
+    sounds(put) { if (this.ex.web_smp_used) this.port.postMessage({ type: "sounds", used: this.ex.web_smp_used(), put }); }
 
     publish() {
       const ex = this.ex, mem = ex.memory.buffer;

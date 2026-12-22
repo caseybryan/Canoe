@@ -69,6 +69,7 @@ static void slc_user_scan(uint32_t k, int valid);   /* eng_slice.c: SLICE's slic
 #else
 #define slc_user_scan(k, valid) ((void)0)
 #endif
+static void (*smp_come)(uint32_t k);                /* Canoe: a computer has sent slot k a sound (kids_snd.c) */
 static uint32_t smp_user_gen;                       /* + 1 per slot scan (GRAIN: its seek index follows uploads) */
 
 /* (re)read slot k from flash: valid header -> zones usable; call after boot and after an upload

@@ -648,6 +648,7 @@ else
     run "browser emulator: the same song from the native build" "$OUT/emu_native" "$OUT/emu_native.f32"
     run "browser emulator: boot, keys, MIDI, screen, LEDs, PLAY, a save kept across instances, = native, cost" \
         node web/emu/emu_test.mjs build/emu/felucca.wasm "$OUT/emu_native.f32"
+    run "browser emulator, Canoe: MY SOUNDS, a sound sent from the page, its pieces on the keys" node web/emu/sounds_test.mjs
 fi
 
 echo "== summary: $npass passed"

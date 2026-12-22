@@ -34,7 +34,7 @@ static const uint16_t KK_COL[4] = {K_RED, K_GOLD, K_GREEN, K_BLUE};
 #define KB_KH 30
 
 static struct {
-    uint32_t head, row[NTRK], knob[4], tiles, loop[4], over;
+    uint32_t head, row[NTRK], knob[4], tiles, loop[4], over, snd[4];
     uint8_t shown;                                     /* the band was the last frame's page */
 } kd __attribute__((section(".pool")));
 
@@ -140,6 +140,10 @@ static void kd_row(uint32_t c, int32_t y)
         pg = 0;
     ph = song.playing ? t->seq_idx % 16u : 0xFFu;
     trk_short_name(c, b);
+#if FELUCCA_SLICE
+    if (kids_snd_name(t))                              /* (kids_snd.c: SOUND 1 .. 3, BEAT) */
+        str_cpy(b, kids_snd_name(t), sizeof b);
+#endif
     sig = str_hash(1u + sel + mute * 2u + lit * 4u + role * 8u + (uint32_t)y * 32u, b) + steps_hash(t) * 31u + pg * 7919u +
           ph * 104729u + len * 1299709u;
     if (!ui.force && sig == kd.row[c])
@@ -396,6 +400,144 @@ static void kids_over_draw(void)
         kd_end(0, KO_LOW_Y);
     }
 }
+
+/* --------------------------------------------------------- my sounds --- */
+/* kids_snd.c: the sound's card, its picture cut in coloured pieces (the ones that play filled), what the four knobs say */
+#if FELUCCA_SLICE
+#define KS_CARD_Y 28
+#define KS_CARD_H 34
+#define KS_WAVE_Y 66
+#define KS_WAVE_H 92
+#define KS_KNOB_Y 162
+#define KS_KNOB_H 46
+#define KS_X0 12                                       /* the picture: SP_COLS wide */
+static int ks_new(uint32_t k, uint32_t sig)
+{
+    if (!ui.force && sig == kd.snd[k])
+        return 0;
+    kd.snd[k] = sig;
+    return 1;
+}
+static void kids_snd_wave(const slc_src_t *s, uint32_t n, uint32_t lit)
+{
+    const int32_t top = 16, mid = 52, hh = 34;         /* the numbers, then the picture */
+    int32_t free = -KS_X0;
+    uint32_t j, a, b, st, c;
+    if (!s) {
+        cv_text_in(0, 14, 240, &AF_L, "EMPTY", T_MID, T_BG);
+        cv_text_in(0, 48, 240, &AF_S, "SEND A SOUND HERE", T_TEXT, T_BG);
+        cv_text_in(0, 64, 240, &AF_S, "FROM A COMPUTER", T_TEXT, T_BG);
+        return;
+    }
+    slice_env_of(s, ks.pick == KS_BEAT ? 0u : ks.pick + 1u, 0, s->len);
+    for (j = 0; j < n; j++) {
+        uint16_t col = n == 1u ? K_PINK : KK_COL[j & 3u], fg = col;
+        int32_t x0, x1;
+        char d[4];
+        if (ks.cut == KSC_WHOLE) {
+            a = 0;
+            b = s->len;
+        } else
+            slc_bounds(s, kids_snd_div(), j, &a, &b, &st);
+        x0 = (int32_t)(a / 8u * SP_COLS / (s->len / 8u + 1u));
+        x1 = (int32_t)(b / 8u * SP_COLS / (s->len / 8u + 1u));
+        if (b >= s->len)
+            x1 = SP_COLS;
+        if ((lit >> j) & 1u) {
+            fg = T_BG;
+            cv_rect(KS_X0 + x0, top, x1 - x0, 2 * hh + 4, col);
+        }
+        for (c = (uint32_t)x0; c < (uint32_t)x1; c++) {
+            int32_t lo = sp.lo[c] * hh / 64, hi = sp.hi[c] * hh / 64;
+            if (ks.back && ks.cut != KSC_WHOLE) {      /* BACKWARD: each piece the other way round */
+                uint32_t r = (uint32_t)(x0 + x1 - 1) - c;
+                lo = sp.lo[r] * hh / 64;
+                hi = sp.hi[r] * hh / 64;
+            }
+            cv_rect(KS_X0 + (int32_t)c, mid - hi, 1, hi - lo + 1, fg);
+        }
+        if (j)
+            cv_rect(KS_X0 + x0, top, 1, 2 * hh + 4, T_MID);
+        fmt_int(d, (int32_t)j + 1);
+        x0 += (x1 - x0 - text_w(&AF_S, d)) / 2;        /* its number over it, where there is room after the last one */
+        if (n > 1u && x0 >= free) {
+            cv_text_on(KS_X0 + x0, 2, &AF_S, d, (lit >> j) & 1u ? T_TEXT : col, T_BG);
+            free = x0 + text_w(&AF_S, d) + 4;
+        }
+    }
+}
+static void kids_snd_draw(void)
+{
+    static const char *const W[4] = {"SOUND", "CUT", "KEYS", "FLIP"};
+    static const char *const PICK[4] = {"1", "2", "3", "BEAT"};
+    static const char *const CUT[6] = {"WHOLE", "4", "8", "16", "HITS", "MINE"};
+    static const char *const HOW[3] = {"TAP", "HOLD", "AGAIN"};
+    static const char *const BACK[2] = {"OFF", "ON"};
+    static const khint_t H[3] = {{KC_OCTDN, "GO BACK"}, {KC_OCTUP, "KEEP"}, {KC_REC, "LOOP"}};
+    const slc_src_t *s = kids_snd_src();
+    uint32_t n = kids_snd_pieces(), lit = s ? kids_snd_lit() : 0u, role = kd_role(ks.trk), j, a, b, st;
+    uint32_t sig = 1u + ks.pick + ks.cut * 4u + ks.how * 32u + ks.back * 128u + (s != 0) * 256u + smp_user_gen * 512u;
+    if (ui.force) {
+        lcd_fill(0, H_HEAD, 240, KS_CARD_Y - H_HEAD, T_BG);
+        lcd_fill(0, KS_CARD_Y, 4, KS_CARD_H, T_BG);
+        lcd_fill(4 + KB_RW, KS_CARD_Y, 240 - 4 - KB_RW, KS_CARD_H, T_BG);
+        lcd_fill(0, KS_CARD_Y + KS_CARD_H, 240, KS_WAVE_Y - KS_CARD_Y - KS_CARD_H, T_BG);
+        lcd_fill(0, KS_WAVE_Y + KS_WAVE_H, 240, KS_KNOB_Y - KS_WAVE_Y - KS_WAVE_H, T_BG);
+        lcd_fill(0, KS_KNOB_Y + KS_KNOB_H, 240, 240 - KS_KNOB_Y - KS_KNOB_H, T_BG);
+    }
+    kd_head();
+    if (ks_new(3, 1u + (s != 0))) {
+        kd_begin(240, 24);
+        cv_key_row(6, 234, 4, H, 3, s ? 7u : 1u, T_BG);
+        kd_end(0, 212);
+    }
+    if (ks_new(0, sig + role * 0x1000000u)) {
+        uint16_t col = KR_COL[role], bg;
+        char nm[9] = {0};
+        kd_begin(KB_RW, KS_CARD_H);
+        bg = ux_mix(T_BG, col, 22);
+        cv_rrect(0, 0, KB_RW, KS_CARD_H, 8, col, T_BG);
+        cv_rrect(2, 2, KB_RW - 4, KS_CARD_H - 4, 6, bg, col);
+        kd_art(8, (KS_CARD_H - KA_TRK_S_PX) / 2, KA_TRK_S_PX, KA_TRK_S[role], col, bg);
+        cv_text_on(34, 4, &AF_S, "MY SOUNDS", col, bg);
+        if (s && ks.pick != KS_BEAT) {                 /* the name it was sent with */
+            const smp_user_hdr_t *h = (const smp_user_hdr_t *)smp_user_xip(ks.pick);
+            for (j = 0; j < 8u; j++)
+                nm[j] = h->name[j] >= 32 && h->name[j] < 127 ? h->name[j] : 0;
+        }
+        cv_free_text(34, 17, &AF_S, nm[0] ? nm : ks.pick == KS_BEAT ? "BEAT" : s ? "NO NAME" : "NOTHING HERE YET", T_TEXT, bg, s ? 100 : 190);
+        cv_text_r(KB_RW - 9, 4, &AF_S, !s ? "" : ks.cut == KSC_WHOLE ? "ALL THE KEYS" : "WHITE KEYS", T_TEXT, bg);
+        cv_text_r(KB_RW - 9, 17, &AF_S, !s ? "" : ks.cut == KSC_WHOLE ? "HIGH AND LOW" : "A PIECE EACH", T_TEXT, bg);
+        kd_end(4, KS_CARD_Y);
+    }
+    sig = sig * 31u + lit * 7919u;
+    for (j = 0; ks.cut != KSC_WHOLE && j < n; j++) {
+        slc_bounds(s, kids_snd_div(), j, &a, &b, &st);
+        sig = (sig ^ b) * 16777619u;
+    }
+    if (ks_new(1, sig)) {
+        kd_begin(240, KS_WAVE_H);
+        kids_snd_wave(s, n, lit);
+        kd_end(0, KS_WAVE_Y);
+    }
+    if (ks_new(2, 1u + ks.pick + ks.cut * 4u + ks.how * 32u + ks.back * 128u + (s != 0) * 256u)) {
+        kd_begin(240, KS_KNOB_H);
+        for (j = 0; j < 4u; j++) {
+            const char *v = j == 0u ? PICK[ks.pick & 3u] : j == 1u ? CUT[ks.cut % 6u] : j == 2u ? HOW[ks.how % 3u] : BACK[ks.back & 1u];
+            int on = j == 0u || (s && (j == 1u || ks.cut != KSC_WHOLE));
+            int32_t x = CARD_X(j);
+            cv_rrect(x, 0, CARD_W, KS_KNOB_H, 6, T_SURF, T_BG);
+            cv_text_in(x, 5, CARD_W, &AF_S, W[j], on ? KK_COL[j] : T_DIM, T_SURF);
+            if (on)
+                cv_text_in(x, text_w(&AF_M, v) <= CARD_W - 4 ? 23 : 25, CARD_W, text_w(&AF_M, v) <= CARD_W - 4 ? &AF_M : &AF_S,
+                           v, T_TEXT, T_SURF);
+            else
+                cv_text_in(x, 23, CARD_W, &AF_M, "-", T_DIM, T_SURF);
+        }
+        kd_end(0, KS_KNOB_Y);
+    }
+}
+#endif
 
 /* ------------------------------------------------------------ the tiles --- */
 #define KT_W 74
