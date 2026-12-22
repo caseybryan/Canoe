@@ -43,11 +43,13 @@ static int kids_loop_on(void);               /* .. (kids_loop.c): the loop scree
 static int kids_snd_on(void);                /* .. (kids_snd.c): MY SOUNDS is up, so too */
 static int kids_home_tap(void);              /* .. HOME tapped on the band screen */
 static int kids_set_on(void);                /* .. (kids_set.c): a tile's screen is up, so too */
+static int kids_parts_on(void);              /* .. STOP AND GO: the keys stop and start the parts */
 #define KIDS_LOOP_ON (kids_loop_on() || kids_snd_on() || kids_set_on())
 #else
 #define KIDS_LOOP_ON 0
 #define kids_snd_on() 0
 #define kids_set_on() 0
+#define kids_parts_on() 0
 #endif
 #include "kids_words.c"                    /* Canoe: plain words on Felucca's pages */
 static int kids_band(void);                  /* Canoe (kids.c): HOME is the band screen */

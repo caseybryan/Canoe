@@ -6,6 +6,9 @@
  *   SPEED      KNOB 1 the speed, KNOB 2 BOUNCE (swing)
  *   NOTES      KNOB 1 the notes the band plays: HAPPY, SAD .., for every track together
  *   LOUDNESS   KNOB 1..4 the four tracks, in the band's order
+ *   STOP AND GO   GLO on the band screen or the drum grid, not a tile: four columns, one a part, and the keys under each (four
+ *              white ones and the black ones among them) stop it and start it again, on the next beat (kids_seq.c kp).
+ *              KNOB 1..4 too: right plays, left stops. OCT+ everything plays, OCT- or HOME back; GLO again: Felucca's mixer
  *   EDIT on SPEED and LOUDNESS is Felucca's CLOCK and MIXER (another machine's clock, left and right). HOME tapped on the
  *   band screen opens LOUDNESS; SAVE on the drum grid opens SAVE.
  *   On the last three OCT+ keeps, OCT- puts back what was there; HOME, or any other button, keeps.
@@ -13,7 +16,7 @@
  * A song with another name keeps it, under the MY SONGS picture.
  * NOTES is Felucca's SCALE with QNT SEQ: the keys and the loops already made go onto the scale as they play; the loops
  * themselves are not changed, so another choice (or ALL) brings every note back. */
-enum { KW_OFF, KW_SAVE, KW_SONGS, KW_SPEED, KW_NOTES, KW_LOUD };
+enum { KW_OFF, KW_SAVE, KW_SONGS, KW_SPEED, KW_NOTES, KW_LOUD, KW_PARTS };
 #define KW_PICS 8u
 #define KW_OWN 255u                                    /* a name that is no picture's */
 #define KW_NOTES_N 7u
@@ -36,6 +39,7 @@ static struct {
 } kw __attribute__((section(".pool")));
 
 static int kids_set_on(void) { return kw.open != KW_OFF; }
+static int kids_parts_on(void) { return kw.open == KW_PARTS; }
 static uint32_t kw_pic_of(const char *n)
 {
     uint32_t i;
@@ -190,6 +194,67 @@ static int kids_save_tap(void)
     return 1;
 }
 
+/* GLO tapped there (ui_input.c page_tap). 1: done here */
+static int kids_parts_tap(void)
+{
+    if (!kids_band() && !(kids_ui && grid_on()))
+        return 0;
+    kids_set_open(KW_PARTS);
+    song.grid = (uint8_t)keys_mode();                  /* (the keys are silent from now on) */
+    ui_message("KEYS STOP AND START");
+    return 1;
+}
+/* the column key k is under, 0..3: its four white keys; a black key goes with the white one on its left */
+static uint32_t kids_part_key(uint32_t k)
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < k; i++)
+        n += !key_black(i);
+    return ((n - (uint32_t)key_black(k)) / 4u) & 3u;
+}
+/* the keys: lit it plays, breathing (*br) it waits for the beat, glowing (*glow) stopped, dark no loop there */
+static uint32_t kids_parts_leds(uint32_t *br, uint32_t *glow)
+{
+    uint32_t k, lit = 0, b = 0, g = 0, wait = song.playing ? kp.want ^ kp.out : 0u;
+    for (k = 0; k < 27u; k++) {
+        uint32_t c = kids_nth(kids_part_key(k));
+        if (seq_is_empty(&trk[c]))
+            continue;
+        if ((wait >> c) & 1u)
+            b |= 1u << k;
+        else if (kids_part_on(c))
+            lit |= 1u << k;
+        else
+            g |= 1u << k;
+    }
+    if (br)
+        *br = b;
+    if (glow)
+        *glow = g;
+    return lit;
+}
+static void kids_parts_input(uint32_t notes, const int32_t *k)
+{
+    uint32_t i, j, was = 0, now = 0;
+    for (j = 0; j < 27u; j++) {                        /* (more keys of one column at once are one press) */
+        uint32_t b = 1u << kids_part_key(j);
+        if ((notes >> j) & 1u)
+            now |= b;
+        else if ((fm1_in.notes >> j) & 1u)
+            was |= b;
+    }
+    now &= ~was;
+    for (i = 0; i < 4u; i++) {
+        uint32_t c = kids_nth(i);
+        if (!((now >> i) & 1u) && !k[i])
+            continue;
+        if (seq_is_empty(&trk[c]))
+            ui_message("NO LOOP THERE YET");
+        else
+            kids_part_set(c, k[i] ? k[i] > 0 : !kids_part_on(c));
+    }
+}
+
 static void kw_say(const char *a, const char *b)       /* a then b in the header */
 {
     char m[sizeof ui.msg];
@@ -253,7 +318,7 @@ static void kw_yes(void)                               /* OCT+ */
 }
 
 /* each pass, before the loop screen's buttons and Felucca's (ui_input.c). 1: taken, nothing else reads them */
-static int kids_set_input(uint32_t pressed, uint32_t now)
+static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
 {
 #define KP(b) ((pressed >> panel.btn[b]) & 1u)
     int32_t k[4], s;
@@ -297,6 +362,8 @@ static int kids_set_input(uint32_t pressed, uint32_t now)
             n = kw_notes_now();
             kids_notes_put(n >= KW_NOTES_N ? 0u : (uint32_t)clamp((int32_t)n + s, 0, (int32_t)KW_NOTES_N - 1));
         }
+    } else if (kw.open == KW_PARTS) {
+        kids_parts_input(notes, k);
     } else if (kw.open == KW_LOUD) {
         for (i = 0; i < 4u; i++) {
             track_t *t = &trk[kids_nth(i)];
@@ -315,14 +382,18 @@ static int kids_set_input(uint32_t pressed, uint32_t now)
     }
     if (KP(B_PLAY))
         transport_req = song.playing || seq_counting() ? 2u : 1u;
-    else if (KP(B_OCTUP))
+    else if (KP(B_OCTUP) && kw.open == KW_PARTS) {
+        for (i = 0; i < NTRK; i++)
+            kids_part_set(i, 1);
+        ui_message("EVERYBODY PLAYS");
+    } else if (KP(B_OCTUP))
         kw_yes();
     else if (KP(B_OCTDN)) {
         if (kw.ask) {
             kw.ask = 0;
             ui.force = 1;
         } else {
-            if (kw.open > KW_SONGS)
+            if (kw.open > KW_SONGS && kw.open != KW_PARTS)
                 kw_put_back();
             kids_set_close();
         }
@@ -333,8 +404,8 @@ static int kids_set_input(uint32_t pressed, uint32_t now)
             kw.btn = 1;
         else
             kids_set_open(KW_SAVE);
-    } else if (KP(B_EDIT) && (kw.open == KW_SPEED || kw.open == KW_LOUD)) {   /* for grown-ups: Felucca's CLOCK, MIXER */
-        int mix = kw.open == KW_LOUD;
+    } else if ((KP(B_EDIT) && (kw.open == KW_SPEED || kw.open == KW_LOUD)) || (KP(B_GLO) && kw.open == KW_PARTS)) {
+        int mix = kw.open != KW_SPEED;                 /* for grown-ups: Felucca's CLOCK, MIXER */
         kids_set_close();
         ui.fam_last[FAM_TRK] = 0;
         open_family(FAM_TRK);

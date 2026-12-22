@@ -178,16 +178,16 @@ static void kw_loud_draw(void)
     uint32_t i, c;
     for (i = 0; i < 4u; i++) {
         const track_t *t = &trk[c = kids_nth(i)];
-        uint32_t role = kd_role(c), off = t->p[P_MUTE] || !t->p[P_LEVEL], lit = (uint32_t)midi_lit(c);
+        uint32_t role = kd_role(c), stop = (kp.want >> c) & 1u, off = stop || t->p[P_MUTE] || !t->p[P_LEVEL], lit = (uint32_t)midi_lit(c);
         int32_t h = t->p[P_LEVEL] * 92 / 127;
         uint16_t col = off ? T_MID : KR_COL[role];
         static const uint8_t K[4] = {KC_K1, KC_K2, KC_K3, KC_K4};
-        if (!kw_new(i, 1u + (uint32_t)h + off * 128u + role * 256u + lit * 1024u))
+        if (!kw_new(i, 1u + (uint32_t)h + off * 128u + role * 256u + lit * 1024u + stop * 2048u))
             continue;
         kd_begin(CARD_W, 182);
         cv_rrect(0, 0, CARD_W, 182, 8, T_SURF, T_BG);
         kd_art((CARD_W - KA_TRK_L_PX) / 2, 6, KA_TRK_L_PX, KA_TRK_L[role], lit && !off ? T_TEXT : col, T_SURF);
-        cv_text_in(0, 36, CARD_W, &AF_S, off ? "QUIET" : KR_NAME[role], T_TEXT, T_SURF);
+        cv_text_in(0, 36, CARD_W, &AF_S, stop ? "STOPPED" : off ? "QUIET" : KR_NAME[role], T_TEXT, T_SURF);
         cv_rrect(15, 54, 27, 100, 8, T_RAISE, T_SURF);
         if (h)
             cv_rrect(19, 58 + 92 - (h < 8 ? 8 : h), 19, h < 8 ? 8 : h, 4, col, T_RAISE);
@@ -195,6 +195,63 @@ static void kw_loud_draw(void)
         kd_end((uint32_t)CARD_X(i), 27);
     }
     kw_foot(KW_KEEP, 2);
+}
+/* STOP AND GO: a column a part, its picture, the 16 steps of its loop that go by (stopped too: it keeps the time) and what
+ * it does; under them the FM-1's keys, each four in the colour of the part they stop and start */
+#define KP_Y 28
+#define KP_H 128
+#define KP_KEYS_Y 160
+static void kw_parts_draw(void)
+{
+    static const khint_t H[2] = {{KC_OCTDN, "BACK"}, {KC_OCTUP, "ALL PLAY"}};
+    uint32_t i, j, keys = 1u;
+    for (i = 0; i < 4u; i++) {
+        uint32_t c = kids_nth(i), role = kd_role(c), some = !seq_is_empty(&trk[c]), on = some && kids_part_on(c);
+        const track_t *t = &trk[c];
+        const step_t *s = seq_steps(t);
+        uint32_t wait = some && song.playing && (((kp.want ^ kp.out) >> c) & 1u), lit = on && midi_lit(c);
+        uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), pg = song.playing ? t->seq_idx / 16u * 16u : 0u;
+        uint32_t ph = song.playing && some ? t->seq_idx % 16u : 16u;
+        uint16_t col = on ? KR_COL[role] : T_MID, bg;
+        if (pg >= len)
+            pg = 0;
+        keys = keys * 64u + role * 4u + some * 2u + on;
+        if (!kw_new(i, (1u + role + some * 4u + on * 8u + wait * 16u + lit * 32u + song.playing * 64u + ph * 128u) * 31u +
+                           steps_hash(t) * 7919u + pg * 104729u + len * 1299709u))
+            continue;
+        kd_begin(CARD_W, KP_H);
+        bg = on ? ux_mix(T_BG, col, 22) : T_SURF;
+        cv_rrect(0, 0, CARD_W, KP_H, 8, wait ? T_TEXT : on ? col : T_SURF, T_BG);
+        cv_rrect(2, 2, CARD_W - 4, KP_H - 4, 6, bg, wait ? T_TEXT : on ? col : T_SURF);
+        kd_art((CARD_W - KA_DISC_PX) / 2, 6, KA_DISC_PX, KA_DISC[0], lit ? T_TEXT : on ? col : T_RAISE, bg);
+        kd_art((CARD_W - KA_TRK_L_PX) / 2, 6 + (KA_DISC_PX - KA_TRK_L_PX) / 2, KA_TRK_L_PX, KA_TRK_L[role], on ? T_BG : T_MID,
+               lit ? T_TEXT : on ? col : T_RAISE);
+        cv_text_in(0, 51, CARD_W, &AF_S, KR_NAME[role], some ? T_TEXT : T_MID, bg);
+        for (j = 0; j < 16u; j++) {
+            int hit = pg + j < len && step_on(&s[pg + j]);
+            cv_rrect(8 + (int32_t)(j & 3u) * 11, 66 + (int32_t)(j >> 2) * 11, 8, 8, 2, j == ph ? T_TEXT : hit ? col : T_RAISE, bg);
+        }
+        cv_text_in(0, 112, CARD_W, &AF_S, !some ? "EMPTY" : !on ? "STOPPED" : song.playing ? "PLAYING" : "READY",
+                   on ? T_TEXT : T_MID, bg);
+        kd_end((uint32_t)CARD_X(i), KP_Y);
+    }
+    if (kw_new(4, keys)) {
+        uint32_t k, w = 0, pass;
+        kd_begin(240, 46);
+        for (pass = 0; pass < 2u; pass++)              /* the white ones, then the black ones over them */
+            for (w = 0, k = 0; k < 27u; k++) {
+                uint32_t g = kids_part_key(k), c = kids_nth(g);
+                int32_t x = CARD_X((w / 4u) & 3u) + (int32_t)(w & 3u) * 14 + 1;
+                if (!key_black(k)) {
+                    if (!pass)
+                        cv_rrect(x, 0, 13, 44, 3, seq_is_empty(&trk[c]) ? T_SURF : kids_part_on(c) ? KR_COL[kd_role(c)] : T_RAISE, T_BG);
+                    w++;
+                } else if (pass)
+                    cv_rect(x - 5 - (w % 4u ? 0 : 2), 0, 9, 26, T_BG);
+            }
+        kd_end(0, KP_KEYS_Y);
+    }
+    kw_foot(H, 2);
 }
 static void kids_set_draw(void)
 {
@@ -209,6 +266,8 @@ static void kids_set_draw(void)
         kw_speed_draw();
     else if (kw.open == KW_NOTES)
         kw_notes_draw();
+    else if (kw.open == KW_PARTS)
+        kw_parts_draw();
     else
         kw_loud_draw();
 }

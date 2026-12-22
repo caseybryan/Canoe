@@ -316,6 +316,7 @@ static int keys_own(void)
     return (name_on() && !ui.menu) || ui.layer || grid_on()
 #if CANOE_KIDS
            || kids_snd_on()                             /* Canoe: MY SOUNDS, the keys that play a piece */
+           || kids_parts_on()                           /* .. STOP AND GO, four keys a part */
 #endif
 #if FELUCCA_SLICE
            || (!ui.menu && !name_on() && slice_page_on())
@@ -392,6 +393,10 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
     uint32_t c;
     if (br)
         *br = 0;
+#if CANOE_KIDS
+    if (kids_parts_on() && !ui.layer && !ui.menu && !name_on())
+        return kids_parts_leds(br, 0);
+#endif
     c = name_on() && !ui.menu ? name_leds() : ui.layer ? layer_leds(br) : grid_on() ? grid_leds() :
                  (fm1_in.notes & ~kb_layer) | play_leds() | step_leds() | (song_keys_on() ? song_leds() : 0u);
 #if FELUCCA_SLICE
@@ -447,6 +452,8 @@ static void ui_leds(void)
         led_put(nb, panel.btn[B_REC], 1);
     if (kids_snd_on())
         led_put(nl, panel.btn[B_EDIT], 1);
+    if (kids_parts_on())
+        led_put(nl, panel.btn[B_GLO], 1);
     if (ko.st == KO_HOLD) {                             /* .. the two being held for a start over */
         led_put(nb, panel.btn[B_HOME], 1);
         led_put(nb, panel.btn[B_SAVE], 1);
@@ -463,6 +470,10 @@ static void ui_leds(void)
 #if CANOE_KIDS && FELUCCA_SLICE
     if (kids_snd_on() && !ui.layer && !ui.menu && !name_on())
         g = kids_snd_glow();
+#endif
+#if CANOE_KIDS
+    if (kids_parts_on() && !ui.layer && !ui.menu && !name_on())
+        (void)kids_parts_leds(0, &g);
 #endif
     beat = g && grid_on() ? grid_beats() & ~c : 0u;                  /* (the grid's empty beat starts: brighter than the glow) */
     sc = keys_map ? 0u : scale_leds(&sr);               /* SCALE LEDS: the scale's keys glow, the root's brighter */
@@ -1477,6 +1488,10 @@ static int page_tap(uint32_t b)
     if (b == B_EDIT && kids_snd_tap())                   /* Canoe: on the band screen, MY SOUNDS */
         return 1;
 #endif
+#if CANOE_KIDS
+    if (b == B_GLO && kids_parts_tap())                  /* Canoe: on the band screen and the drum grid, STOP AND GO */
+        return 1;
+#endif
     if (b == B_EDIT && !ui.home && cur_page()->graph == GR_EVENTS) {   /* AUTOMATION: EDIT deletes the row's record */
         ev_delete();
         return 1;
@@ -1628,7 +1643,7 @@ static void ui_input(void)
     if (kids_snd_input(pressed, notes, now))            /* Canoe: MY SOUNDS (kids_snd.c) */
         return;
 #endif
-    if (kids_set_input(pressed, now))                   /* Canoe: the tiles' screens (kids_set.c) */
+    if (kids_set_input(pressed, notes, now))            /* Canoe: the tiles' screens (kids_set.c) */
         return;
     if (kids_loop_input(pressed, now))                  /* Canoe: REC makes a loop (kids_loop.c) */
         return;

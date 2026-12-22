@@ -1178,6 +1178,10 @@ static __attribute__((noinline)) void seq_play(track_t *t, uint32_t idx, uint32_
     uint32_t skip = SEQ_ROLLED, i, k;
     if (seq_miss(t, s, idx))
         skip = SEQ_MISS;
+#if CANOE_KIDS
+    if (kids_part_out(t, idx))                      /* a stopped part: its steps pass, none plays */
+        skip = SEQ_MISS;
+#endif
     if (m)
         motion_step(t, idx, m, skip == SEQ_ROLLED);
     if (t->rskip_n && t->rskip_idx == idx) {

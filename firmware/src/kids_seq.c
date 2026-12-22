@@ -22,6 +22,34 @@ static struct {
 } kl;
 #define KL_BIT ((uint8_t)(1u << kl.trk))
 
+/* STOP AND GO (kids_set.c): the parts stopped, a bit per track. The sequencer goes on under a stopped one and plays none
+ * of its steps, so it comes back at its own place in the loop, in time; the keys still play its sound. Performance state:
+ * not saved, a song opened or a new one plays whole. want: main, what was asked for; out: the audio ISR, which follows
+ * on the next beat (stopped: at once) */
+static struct {
+    volatile uint8_t want, out;
+} kp;
+/* seq_play: step idx of track t is about to play. 1: its part is stopped */
+static __attribute__((noinline)) int kids_part_out(const track_t *t, uint32_t idx)
+{
+    uint8_t b = (uint8_t)(1u << trk_index(t));
+    if (((kp.want ^ kp.out) & b) && (t->p[P_SDIV] != 2 || !(idx & 3u)))
+        kp.out ^= b;                                   /* (steps that are no 1/16: on the next one) */
+    return (kp.out & b) != 0;
+}
+static __attribute__((unused)) void kids_parts_all(void) { kp.want = kp.out = 0; }   /* another song (project.c) */
+/* PLAY: when every part with a loop is stopped they all come in, so PLAY is never silent */
+static void kids_parts_start(void)
+{
+    uint32_t i, j, some = 0;
+    for (i = 0; i < NTRK && kp.want; i++)
+        for (j = 0; j < (uint32_t)trk[i].p[P_SLEN] && j < NSTEP && !((kp.want >> i) & 1u) && !trk[i].p[P_MUTE]; j++)
+            some |= trk[i].step[j].time == ST_NOTE && (trk[i].step[j].n || trk[i].step[j].hit);
+    if (!some)
+        kp.want = 0;
+    kp.out = kp.want;
+}
+
 static int kids_counting(void) { return kl.st == KL_COUNT; }
 static uint32_t kids_count_left(void) { return cin_left ? cin_left : kl.left; }   /* 4 3 2 1 */
 /* bars in track t's loop; 1 for a pattern that is not whole bars of 1/16 (a grown-up's) */
@@ -41,12 +69,14 @@ static void kids_rec_begin(uint32_t step)
 /* seq_start / seq_stop */
 static void kids_started(void)
 {
+    kids_parts_start();
     kl.bar = ~0u;                                      /* (the first beat makes it 0) */
     if (kl.st == KL_COUNT && (song.rec & KL_BIT))
         kids_rec_begin(0);
 }
 static void kids_stopped(void)
 {
+    kp.out = kp.want;
     if (kl.st == KL_OFF || kl.st == KL_DONE)
         return;
     song.rec &= (uint8_t)~KL_BIT;
