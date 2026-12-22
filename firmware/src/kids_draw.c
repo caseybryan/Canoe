@@ -68,6 +68,7 @@ static uint32_t kd_role(uint32_t c)
 {
     return drum_track(&trk[c]) ? KR_DRUMS : c == 0u ? KR_BASS : c == 1u ? KR_CHORDS : KR_TUNE;
 }
+static const char *kd_name(uint32_t c) { return KR_NAME[kd_role(c)]; }
 
 /* the header: play / stop, SPEED and its number, the four beats of the bar, REC, the battery. A message takes the place
  * of the speed and the beats */

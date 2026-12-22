@@ -41,6 +41,7 @@ static uint32_t user_of(const track_t *t)    /* user preset slot its sound came 
 #if CANOE_KIDS
 static int kids_loop_on(void);               /* .. (kids_loop.c): the loop screen is up, the keys are notes */
 static int kids_snd_on(void);                /* .. (kids_snd.c): MY SOUNDS is up, so too */
+static int kids_home_tap(void);              /* .. HOME tapped on the band screen */
 static int kids_set_on(void);                /* .. (kids_set.c): a tile's screen is up, so too */
 #define KIDS_LOOP_ON (kids_loop_on() || kids_snd_on() || kids_set_on())
 #else
@@ -48,6 +49,7 @@ static int kids_set_on(void);                /* .. (kids_set.c): a tile's screen
 #define kids_snd_on() 0
 #define kids_set_on() 0
 #endif
+#include "kids_words.c"                    /* Canoe: plain words on Felucca's pages */
 static int kids_band(void);                  /* Canoe (kids.c): HOME is the band screen */
 static const param_desc_t *kids_param(uint32_t k, int16_t **vp);
 static uint32_t up_gen;                      /* bumped on every user bank change (redraws) */
@@ -471,9 +473,9 @@ static uint32_t page_first(uint32_t fam)
 static void ui_say(const char *a, const char *b)
 {
     uint32_t n;
-    str_cpy(ui.msg, a, sizeof ui.msg);
+    str_cpy(ui.msg, KIDS_WORD(KIDS_SAY, a), sizeof ui.msg);
     n = str_len(ui.msg);
-    str_cpy(ui.msg + n, b, sizeof ui.msg - n);
+    str_cpy(ui.msg + n, KIDS_WORD(KIDS_SAY, b), sizeof ui.msg - n);
     n = str_len(ui.msg);
     ui.msg_t = (uint8_t)(n > 25u ? 90u : 40u + 2u * n);   /* (1.8: longer words stay longer, ~0.7..1.5 s) */
     ui.msg2[0] = 0;
@@ -817,6 +819,10 @@ static void go_home(void)
 static void home_tap(void)
 {
     uint32_t i = ui.page + 1u;
+#if CANOE_KIDS
+    if (kids_home_tap())                              /* Canoe (kids_set.c): on the band screen, LOUDNESS */
+        return;
+#endif
     if (ui.home) {
         ui.fam_last[FAM_TRK] = 0;                     /* (open_family: the family's first, the MIXER) */
         open_family(FAM_TRK);

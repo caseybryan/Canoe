@@ -11,7 +11,6 @@
 /* CANOE_KIDS: core.h (1 by default). Included at the end of ui.c, so every build of the UI (the firmware, the
  * emulator, the host tests) has it; ui_input.c's SEQ calls kids_seq_tap */
 
-static uint8_t kids_ui __attribute__((section(".pool")));     /* kids_boot ran: the band screen, the tiles */
 static uint8_t kids_tile __attribute__((section(".pool")));   /* the tile picked (kids_draw.c KT_*), kept while it runs */
 #define KIDS_TILES 4u                                  /* ui.menu: the six tiles (1..3 Felucca's menu, ABOUT, INFO) */
 

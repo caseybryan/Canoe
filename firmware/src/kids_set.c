@@ -6,6 +6,8 @@
  *   SPEED      KNOB 1 the speed, KNOB 2 BOUNCE (swing)
  *   NOTES      KNOB 1 the notes the band plays: HAPPY, SAD .., for every track together
  *   LOUDNESS   KNOB 1..4 the four tracks, in the band's order
+ *   EDIT on SPEED and LOUDNESS is Felucca's CLOCK and MIXER (another machine's clock, left and right). HOME tapped on the
+ *   band screen opens LOUDNESS; SAVE on the drum grid opens SAVE.
  *   On the last three OCT+ keeps, OCT- puts back what was there; HOME, or any other button, keeps.
  * A song's picture is its name: "ROCKET" is Felucca's project name, so nothing new is stored and an editor shows it too.
  * A song with another name keeps it, under the MY SONGS picture.
@@ -171,10 +173,18 @@ static void kw_put_back(void)
     }
     motion_unguard(f);
 }
-/* SAVE tapped on the band screen (ui_input.c). 1: done here */
-static int kids_save_tap(void)
+/* HOME tapped on the band screen (ui.c home_tap): LOUDNESS, where Felucca has its mixer. 1: done here */
+static int kids_home_tap(void)
 {
     if (!kids_band())
+        return 0;
+    kids_set_open(KW_LOUD);
+    return 1;
+}
+/* SAVE tapped on the band screen or the drum grid (ui_input.c). 1: done here */
+static int kids_save_tap(void)
+{
+    if (!kids_band() && !(kids_ui && grid_on()))
         return 0;
     kids_set_open(KW_SAVE);
     return 1;
@@ -323,6 +333,13 @@ static int kids_set_input(uint32_t pressed, uint32_t now)
             kw.btn = 1;
         else
             kids_set_open(KW_SAVE);
+    } else if (KP(B_EDIT) && (kw.open == KW_SPEED || kw.open == KW_LOUD)) {   /* for grown-ups: Felucca's CLOCK, MIXER */
+        int mix = kw.open == KW_LOUD;
+        kids_set_close();
+        ui.fam_last[FAM_TRK] = 0;
+        open_family(FAM_TRK);
+        if (!mix)
+            open_family(FAM_TRK);
     } else if (pressed) {                              /* any other button does what it always does */
         kids_set_close();
         return 0;

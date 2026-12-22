@@ -10293,6 +10293,59 @@ static int test_kids_tiles(void)
     return bad;
 }
 
+/* Canoe: plain words on Felucca's own pages, and the short ways to LOUDNESS and SAVE (kids_words.c) */
+static int kids_fits(const char *tab, const aafont_t *f, int32_t w, uint32_t max)
+{
+    int ok = 1;
+    while (*tab) {
+        const char *to = tab + str_len(tab) + 1u, *p = to;
+        if (str_len(to) > max || (f && text_w(f, to) > w)) { ok = 0; printf("ui:   \"%s\" is too long\n", to); }
+        for (; f && *p; p++) if (*p == ' ' && !p[1]) ok = 0;
+        tab = to + str_len(to) + 1u;
+    }
+    return ok;
+}
+static int test_kids_words(void)
+{
+    static uint16_t was[240 * 240];
+    int bad = 0, ok;
+    uint32_t i;
+    char ti[24];
+    ui_power_on();
+    ui_message("STOP TO EDIT");
+    ok = msg_is("STOP TO EDIT") && str_eq(KIDS_WORD(KIDS_LABEL, "ATK"), "ATK");
+    kids_boot(); frame();
+    bad += check("kids words: Felucca's own without kids_boot", ok);
+    ok = grid_on(); page_title(ti); ok &= !strncmp(ti, "DRUMS", 5);
+    ui_message("STOP TO EDIT"); ok &= msg_is("PRESS PLAY TO STOP");
+    ui_say("ENGINE ", "X"); ok &= msg_is("SOUND X");
+    ok &= str_eq(KIDS_WORD(KIDS_LABEL, "LANE"), "DRUM") && str_eq(KIDS_WORD(KIDS_VALUE, "MAJ"), "HAPPY") && str_eq(KIDS_WORD(KIDS_LABEL, "NOPE"), "NOPE");
+    bad += check("kids words: the drum grid, a message, a card, and a word it does not have", ok);
+    ok = kids_fits(KIDS_LABEL, &AF_S, CARD_W - 3, 11) & kids_fits(KIDS_VALUE, &AF_S, CARD_W - 3, 13) &
+         kids_fits(KIDS_TITLE, 0, 0, 11) & kids_fits(KIDS_SAY, 0, 0, 23);
+    bad += check("kids words: every word fits its place", ok);
+    press(B_SAVE); frame(); ok = kids_set_on() && kw.open == KW_SAVE; press(B_HOME); frames(320);
+    bad += check("kids words: SAVE on the drum grid is the kids' SAVE", ok && !kids_set_on());
+    go_home(); frames(320); press(B_HOME); frame(); ok = kids_set_on() && kw.open == KW_LOUD;
+    press(B_EDIT); frame(); ok &= !kids_set_on() && !ui.home && cur_page()->graph == GR_TRK;
+    bad += check("kids words: HOME on the band is LOUDNESS, EDIT there Felucca's mixer", ok);
+    kids_tile_go(KT_SPEED); press(B_EDIT); frame();
+    bad += check("kids words: EDIT on SPEED is Felucca's clock", !kids_set_on() && !ui.home && cur_page()->scope == SC_GLOBAL);
+    for (ok = 1, i = 0; ok && i < 3000u; i++) {       /* every page: what is drawn on change is what a full redraw gives */
+        if (i % 12u == 0u) { ui.home = 0; ui.menu = 0; ui.confirm = 0; track_select(kids_rand() % NTRK); do ui.page = (uint8_t)(kids_rand() % NPAGES); while (!page_visible(ui.page)); page_entered(); }
+        turn(EN_K1 + kids_rand() % 4u, (int32_t)(kids_rand() % 9u) - 4);
+        frames(60); ui.msg_t = 0; ui.hot_t = 0; ui_draw(); ui_draw(); memcpy(was, host_screen, sizeof was); ui.force = 1; ui_draw();
+        /* (not the cards' numbers, rows 46 .. 63, and STEP's notes, which roll, as in Felucca) */
+        if (memcmp(was, host_screen, 46u * 480u) || ((cur_page()->scope != SC_STEP || grid_on()) &&
+            memcmp(was + 64 * 240, (uint16_t *)host_screen + 64 * 240, 176u * 480u))) { ok = 0; printf("ui:   drawn differently, step %u, page %u %s\n", (unsigned)i, ui.page, cur_page()->title); }
+    }
+    bad += check("kids words: 3000 turns over every page", ok);
+    ui.confirm = 0; ui.menu = 0; song.playing = 0; transport_req = 0; memset(proj_slot, 0, sizeof proj_slot); memset(&kw, 0, sizeof kw);
+    ui_power_on();
+    kids_ui = 0;
+    return bad;
+}
+
 /* Canoe: REC makes a loop (kids_seq.c, kids_loop.c), the UI and the sequencer together */
 static uint32_t kl_owed, kl_clicks;
 static void kl_run(uint32_t n)                        /* n frames of 16 ms, the audio's events under them */
@@ -10723,6 +10776,7 @@ int main(void)
     bad += test_kids_boot();
     bad += test_kids_band();
     bad += test_kids_tiles();
+    bad += test_kids_words();
     bad += test_kids_loops();
     bad += test_kids_over();
 #if FELUCCA_SLICE
