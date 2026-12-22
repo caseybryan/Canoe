@@ -70,14 +70,16 @@ static uint32_t kd_role(uint32_t c)
 }
 static const char *kd_name(uint32_t c) { return KR_NAME[kd_role(c)]; }
 
-/* the header: play / stop, SPEED and its number, the four beats of the bar, REC, the battery. A message takes the place
+/* the header: play / stop, SPEED and its number (a song with a chorus: which part plays; the speed as it turns), the four beats of the bar, REC, the battery. A message takes the place
  * of the speed and the beats */
+static const uint16_t KV_COL[2] = {K_BLUE, K_GOLD};    /* the verse, the chorus */
 static void kd_head(void)
 {
     int32_t beat = click_beat_now(), x, i;
     uint32_t rec = (song.rec >> song.sel) & 1u ? 2u : song.rec != 0u;
     uint32_t sig = (uint32_t)song.playing + (uint32_t)(beat + 1) * 2u + rec * 16u + (uint32_t)batt_shown() * 64u +
-                   (ui.bpm_t != 0) * 512u + (uint32_t)song.g[G_BPM] * 1024u + (ui.msg_t ? str_hash(7u, ui.msg) : 0u);
+                   (ui.bpm_t != 0) * 512u + (uint32_t)song.g[G_BPM] * 1024u + (ui.msg_t ? str_hash(7u, ui.msg) : 0u) +
+                   (kv.on ? 1u + kv.cur : 0u) * 0x1000000u;
     char b[8];
     if (!ui.force && sig == kd.head)
         return;
@@ -96,9 +98,13 @@ static void kd_head(void)
         else
             cv_free_hint(x, HEAD_SY, m, T_TEXT, T_BG, HEAD_BAT_X - 4 - x);
     } else {
-        fmt_int(b, song.g[G_BPM]);
-        x = cv_text(26, HEAD_MY, &AF_M, "SPEED ", T_TEXT);
-        cv_text(x, HEAD_MY, &AF_M, b, ui.bpm_t ? K_GREEN : T_TEXT);
+        if (kv.on && !ui.bpm_t)
+            cv_text(26, HEAD_MY, &AF_M, KV_NAME[kv.cur], KV_COL[kv.cur]);
+        else {
+            fmt_int(b, song.g[G_BPM]);
+            x = cv_text(26, HEAD_MY, &AF_M, "SPEED ", T_TEXT);
+            cv_text(x, HEAD_MY, &AF_M, b, ui.bpm_t ? K_GREEN : T_TEXT);
+        }
         for (i = 0; i < 4; i++)
             cv_rrect(130 + i * 13, 8, 8, 8, 4, i == beat ? K_GREEN : T_RAISE, T_BG);
         if (rec)
@@ -277,7 +283,7 @@ static void kids_loop_draw(void)
     const track_t *t = &trk[kl.trk];
     uint32_t st = klu.shown, role = kd_role(kl.trk), bars = kids_bars(t), len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), j;
     uint32_t left = st == KL_COUNT ? kids_count_left() : 0u, lit = (uint32_t)midi_lit(kl.trk);
-    uint32_t some = !seq_is_empty(t), idx = song.playing ? t->seq_idx : 0xFFFFu;
+    uint32_t some = !kids_loop_empty(kl.trk), idx = song.playing ? t->seq_idx : 0xFFFFu;
     uint16_t col = KR_COL[role], bg;
     if (ui.force) {                                    /* the BG between the pieces */
         lcd_fill(0, H_HEAD, 240, KL_CARD_Y - H_HEAD, T_BG);

@@ -176,6 +176,9 @@ static void ui_power_on(void)
     chain_defaults(&chain_config);
     memset(&ui, 0, sizeof ui);
     page_over = 0;                                /* (no layer's knobs; roll_settle's test page gone) */
+#if CANOE_KIDS
+    memset(&kw, 0, sizeof kw); kids_verse_none(); kids_parts_all();   /* Canoe: no screen of a tile, no chorus, no part stopped */
+#endif
     cin_left = cin_total = 0;                     /* (no count-in) */
     memset(&nm, 0, sizeof nm);                    /* NAME closed, no project name */
     memset(&mom, 0, sizeof mom);                  /* MOMENTARY: no value held (the pool at power-on) */
@@ -10546,8 +10549,8 @@ static int test_kids_parts(void)
     kl_tap(B_GLO);
     ok = kids_parts_on(); trk[3].p[P_MUTE] = 1; kids_part_set(3, 1); trk[3].p[P_MUTE] = 1; kp_key(3);
     bad += check("kids parts: GLO on the drum grid too; a QUIET part is heard again", ok && !trk[3].p[P_MUTE] && !kp.want);
-    kl_tap(B_GLO); kl_run(30);
-    bad += check("kids parts: GLO again is Felucca's mixer", !kids_set_on() && !ui.home && cur_page()->fam == FAM_TRK);
+    kl_tap(B_GLO); ok = kw.open == KW_VERSE; kl_tap(B_GLO); ok &= kw.open == KW_PARTS; kl_tap(B_EDIT); kl_run(30);
+    bad += check("kids parts: GLO again: VERSE AND CHORUS, and back; EDIT is Felucca's mixer", ok && !kids_set_on() && !ui.home && cur_page()->fam == FAM_TRK);
     go_home(); for (j = 0; j < NSTEP; j++) step_clear(&trk[1].step[j]);
     kl_tap(B_GLO); kp_key(1);
     bad += check("kids parts: a part with no loop says so", !kp.want && msg_is("NO LOOP THERE YET"));
@@ -10576,6 +10579,168 @@ static int test_kids_parts(void)
     }
     bad += check("kids parts: 4000 random presses", ok);
     kids_parts_all();
+    ui_power_on();
+    kids_ui = 0;
+    return bad;
+}
+
+/* Canoe: VERSE AND CHORUS (kids_verse.c, kids_set.c): GLO twice, a jump on the bar, each part's own loops */
+static void kv_loop(uint32_t i, uint32_t len, uint8_t note)   /* a note on every other step (the drums: that lane) */
+{
+    uint32_t j;
+    for (j = 0; j < len; j++) {
+        step_clear(&trk[i].step[j]);
+        if (j % 2u == 0u) {
+            trk[i].step[j].time = ST_NOTE; trk[i].step[j].vel = 96;
+            if (drum_track(&trk[i])) trk[i].step[j].hit = 1u << (note % 8u);
+            else { trk[i].step[j].n = 1; trk[i].step[j].note[0] = note; }
+        }
+    }
+    trk[i].p[P_SLEN] = (int16_t)len;
+}
+static void kv_song(void)                              /* a verse */
+{
+    uint32_t i;
+    for (i = 0; i < 4u; i++) kv_loop(i, i == 3u ? 16u : 32u, (uint8_t)(48u + i));
+}
+static int kv_other(uint32_t i, uint8_t note, uint32_t len)   /* the loop of the part not playing */
+{
+    const step_t *s = kids_verse_steps(i, !kv.cur);
+    return kids_verse_len(i, !kv.cur) == len && (drum_track(&trk[i]) ? s->hit == 1u << (note % 8u) : s->note[0] == note);
+}
+static void kv_jump(uint32_t s) { kl_note(s ? 26u : 0u, 1); }
+static int kv_land(void) { uint32_t j; for (j = 0; j < 400u && kv.want != kv.cur; j++) kl_run(1); return kv.want == kv.cur; }
+static int test_kids_verse(void)
+{
+    static uint16_t was[240 * 240];
+    int bad = 0, ok;
+    uint32_t i, j, br, g, lit, sig, sig2, c;
+    fm6_init(); kl_on(0); memset(proj_slot, 0, sizeof proj_slot);
+    song.g[G_BPM] = 120;
+    kl_tap(B_GLO); kl_tap(B_GLO);
+    kv_jump(1);
+    bad += check("kids verse: GLO twice; no loop yet: no chorus", kw.open == KW_VERSE && !kv.on && msg_is("MAKE A LOOP FIRST"));
+    kv_song(); kids_part_set(2, 0);
+    ok = !kv.on && !kv.gen;
+    kv_jump(1);
+    for (i = 0; i < 4u; i++) ok &= kv_other(i, (uint8_t)(48u + i), i == 3u ? 16u : 32u) && kids_verse_steps(i, 1) == trk[i].step;
+    bad += check("kids verse: stopped, the right keys make the chorus at once, a copy, the same part stopped", ok && kv.on && kv.cur == 1u && kp.want == 4u && kv.out == 4u);
+    kids_part_set(2, 1); kids_part_set(3, 0); kv_loop(0, 16, 70); kv_loop(2, 32, 71);
+    kv_jump(0);
+    bad += check("kids verse: the verse as it was, its own part stopped", !kv.cur && trk[0].p[P_SLEN] == 32 && trk[0].step[0].note[0] == 48u && trk[2].step[0].note[0] == 50u &&
+                 kv_other(0, 70, 16) && kv_other(2, 71, 32) && kp.want == 4u && kp.out == 4u && kv.out == 8u);
+    lit = kids_parts_leds(&br, &g);
+    bad += check("kids verse: the left half's keys are lit, the right half's glow", (lit & 1u) && (g & (1u << 26)) && !br && !(lit & g) && (lit | g) == (1u << 27) - 1u);
+    /* on the bar */
+    kids_part_set(2, 1);
+    kl_tap(B_PLAY); while (clk_step != 5u) kl_run(1);
+    kv_jump(1); lit = kids_parts_leds(&br, &g);
+    ok = kv.want == 1u && !kv.cur && (br & (1u << 26)) && !(lit & (1u << 26));
+    for (j = 0; j < 400u && !kv.cur; j++) { c = clk_step; kl_run(1); if (!kv.cur) ok &= clk_step >= c; }
+    ok &= clk_step == 0u && kl.bar == 0u;
+    for (i = 0; i < 4u; i++) ok &= trk[i].seq_idx == 0u;
+    bad += check("kids verse: playing, it waits (its keys breathe) and jumps on the bar, every track from its top", ok && kp.out == 8u);
+    bad += check("kids verse: what plays is the chorus", kp_plays(0, 9) && kp_plays(2, 9) && !kp_plays(3, 20) && trk[0].step[0].note[0] == 70u);
+    kv_jump(0); kv_jump(1); kl_run(200);
+    bad += check("kids verse: another press before the bar calls it off", kv.cur == 1u && kv.want == 1u);
+    for (ok = 1, i = 0; i < 40u; i++) {                /* the tracks and the metronome never drift apart */
+        kv_jump(!kv.cur); ok &= kv_land();
+        for (j = 0; j < 4u; j++) ok &= trk[j].seq_idx == 0u && trk[j].seq_pos == clk_pos;
+    }
+    bad += check("kids verse: 40 jumps: still sample for sample with the metronome", ok && song.playing);
+    song.g[G_SWING] = 40; song.g[G_BPM] = 173;
+    for (ok = 1, i = 0; i < 20u; i++) { kv_jump(!kv.cur); ok &= kv_land() && trk[0].seq_pos == clk_pos && trk[3].seq_pos == clk_pos; }
+    song.g[G_SWING] = 0; song.g[G_BPM] = 120;
+    bad += check("kids verse: with BOUNCE too", ok);
+    while (clk_step != 3u) kl_run(1);
+    kv_jump(!kv.cur); c = kv.want; kl_tap(B_PLAY);
+    bad += check("kids verse: PLAY (stop) while it waits: it is there", !song.playing && kv.cur == c && kv.want == c);
+    /* saved, and a jump is no change */
+    if (kv.cur) kv_jump(0);
+    sig = autosave_sig(); kv_jump(1); ok = autosave_sig() == sig; kv_jump(0); ok &= autosave_sig() == sig;
+    kids_part_set(1, 0); ok &= autosave_sig() != sig; kids_part_set(1, 1); ok &= autosave_sig() == sig;
+    bad += check("kids verse: a jump is nothing to save, a part stopped is", ok);
+    motion.count = 0;
+    ok = !motion_set_event(&trk[0], 2, P_PAN, 11); kv_jump(1); ok &= !motion_set_event(&trk[0], 3, P_PAN, 22); 
+    ok &= motion.count == 2u && !project_save_as(1, "CAT") && !proj_changed(); sig = autosave_sig();
+    project_new();
+    ok &= !kv.on && !kp.want && kids_song_empty();
+    project_load(1);
+    ok &= kv.on && kv.cur == 1u && autosave_sig() == sig && !chain_config.rsv[0] && !motion.rsv[1] && motion.event[0].place == 34u && motion.event[1].place == 3u;
+    ok &= trk[0].step[0].note[0] == 70u && kv_other(0, 48, 32) && kp.want == 8u; kv_jump(0);
+    bad += check("kids verse: saved and opened: both parts, their lengths, stopped parts and automation", ok && trk[0].step[0].note[0] == 48u && motion.event[0].place == 2u);
+    ok = kids_song_new() && !kv.on; ok &= kids_song_back() && kv.on && autosave_sig() == sig;
+    bad += check("kids verse: START OVER and the old song back", ok);
+    kids_verse_none(); kids_parts_all(); project_save_as(2, "OLD"); kv.on = 1; kv.len[0] = 16; project_load(2);
+    bad += check("kids verse: a song without one has none", !kv.on && !kv.len[0]);
+    /* loops */
+    kl_on(0); song.g[G_BPM] = 120; motion.count = 0; kv_song();
+    kl_tap(B_GLO); kl_tap(B_GLO); kv_jump(1); kl_tap(B_HOME);
+    sig = steps_sig(&trk[0]);
+    kl_tap(B_REC); btn_down(B_REC); btn_up(B_REC);
+    ok = kids_loop_on(); kids_loop_fresh();
+    ok &= kids_loop_empty(0) && kv_other(0, 48, 32);
+    kl_tap(B_REC);
+    bad += check("kids verse: REC held wipes this part's loop only, stopping brings it back", ok && steps_sig(&trk[0]) == sig && kv.len[0] == 32u);
+    kl_tap(B_REC); kids_loop_fresh(); kl_until(KL_REC, 4000); kl_run(20); kl_note(7, 6); kl_until(KL_DONE, 9000); kl_tap(B_OCTUP);
+    ok = kv_other(0, 48, 32) && kl_hits(&trk[0]) == 17u;   /* (16 of the verse, 1 here) */
+    kl_tap(B_PLAY);
+    bad += check("kids verse: a new loop in the chorus, the verse's stays", ok && kv.len[0] == 32u);
+    sig = steps_sig(&trk[0]);
+    kl_tap(B_REC); turn(EN_K1, 1);
+    ok = trk[0].p[P_SLEN] == 32 && msg_is("2 BARS IS MOST HERE"); kl_tap(B_REC);
+    bad += check("kids verse: LONG is refused where the verse has another loop, nothing lost", ok && steps_sig(&trk[0]) == sig);
+    track_select(1); kl_tap(B_REC); turn(EN_K1, 1);
+    ok = trk[1].p[P_SLEN] == 64 && !kv.len[1] && msg_is("LONG PLAYS IN BOTH") && trk[1].step[32].note[0] == 49u; kl_tap(B_REC);
+    bad += check("kids verse: LONG where both are the same; stopping puts it back", ok && trk[1].p[P_SLEN] == 32 && kv.len[1] == 32u && kv_other(1, 49, 32));
+    for (j = 0; j < 32u; j++) step_clear(&trk[1].step[32u + j]);
+    kl_tap(B_REC); turn(EN_K1, 1); kl_until(KL_REC, 4000); kl_run(20); kl_note(5, 6); kl_until(KL_DONE, 12000); kl_tap(B_OCTUP); kl_tap(B_PLAY);
+    ok = trk[1].p[P_SLEN] == 64 && (kv.out & 2u) && !(kp.want & 2u);
+    kl_tap(B_GLO); kl_tap(B_GLO); kv_jump(0);
+    bad += check("kids verse: LONG where the verse had none: it stays silent there", ok && trk[1].p[P_SLEN] == 64 && (kp.want & 2u) && !(kv.out & 2u));
+    kv_jump(1); kids_len_set(&trk[1], 2); kv_jump(0);
+    bad += check("kids verse: shorter again: each part's own from the next jump", trk[1].p[P_SLEN] == 32 && kv.len[1] == 32u);
+    /* REC while a jump waits */
+    kl_tap(B_PLAY); while (clk_step != 4u) kl_run(1);
+    kv_jump(1); kl_tap(B_REC);
+    ok = !kids_loop_on() && kv.rec; kv_land(); kl_run(2);
+    bad += check("kids verse: REC while a jump waits: first the jump, then the loop there", ok && kv.cur == 1u && kids_loop_on() && !kv.rec);
+    kl_tap(B_HOME); kl_tap(B_PLAY); kl_tap(B_GLO); kl_tap(B_GLO);
+    sig2 = steps_sig(&trk[2]);
+    if (!kv.cur) kv_jump(1);
+    step_undo_take(&trk[2], 0); trk[2].step[1].n = 0; motion_undo_done(&trk[2]); kv_jump(0); kl_run(1);
+    bad += check("kids verse: an undo never reaches over a jump", !undo.trk);
+    (void)sig2;
+    kl_tap(B_OCTUP); ok = kw.ask; kl_tap(B_OCTDN); ok &= !kw.ask && kids_parts_on() && kv.len[0]; kl_tap(B_OCTUP); kl_tap(B_OCTUP);
+    ok &= !kw.ask && !kv.len[0] && msg_is("NOW THEY ARE THE SAME") && !song.octave; j = trk[0].step[0].note[0]; kv_jump(1);
+    bad += check("kids verse: OCT+ asks, then the chorus is a copy of the verse", ok && trk[0].step[0].note[0] == j && kv_other(0, (uint8_t)j, 32));
+    kl_tap(B_EDIT); kl_run(30);
+    bad += check("kids verse: EDIT is the mixer", !kids_set_on() && cur_page()->fam == FAM_TRK);
+    /* anything at any time: the part not playing never changes but by a jump, COPY, LONG or START OVER; the screen is a full redraw's */
+    kl_on(0); kv_song(); go_home(); kl_tap(B_GLO); kl_tap(B_GLO); kv_jump(1);
+    for (ok = 1, i = 0; i < 5000u && ok; i++) {
+        static const uint8_t B[9] = {B_PLAY, B_PLAY, B_OCTDN, B_GLO, B_GLO, B_HOME, B_SEQ, B_REC, B_OCTUP};
+        uint32_t r = kids_rand() % 30u, gen = kv.gen, h[4], len[4], k;
+        for (k = 0; k < 4u; k++) { h[k] = fnv(1u, kids_verse_steps(k, !kv.cur), 32u * sizeof(step_t)); len[k] = kv.len[k]; }
+        if (r < 9u) kl_tap(B[r]);
+        else if (r < 19u) kl_note(kids_rand() % 27u, 1u + kids_rand() % 3u);
+        else if (r < 23u) turn(EN_K1 + kids_rand() % 4u, kids_rand() % 2u ? 1 : -1);
+        else kl_run(kids_rand() % 60u);
+        for (k = 0; k < 4u; k++)
+            if (kv.gen == gen && kv_own(k) && len[k] && (fnv(1u, kids_verse_steps(k, !kv.cur), 32u * sizeof(step_t)) != h[k] || kv.len[k] != len[k])) {
+                ok = 0; printf("ui:   the other part changed, press %u r %u track %u\n", (unsigned)i, (unsigned)r, (unsigned)k); }
+        if (!song.playing && !seq_counting() && kv.want != kv.cur) { ok = 0; printf("ui:   stopped, a jump waits, press %u\n", (unsigned)i); }
+        if (ui.menu) menu_close();
+        if (!kids_parts_on() && !kids_loop_on() && kids_rand() % 3u == 0u) { go_home(); kl_tap(B_GLO); kl_tap(B_GLO); }
+        if ((kids_parts_on() || kids_band()) && i % 5u == 0u) {
+            ui.msg_t = 0; ui_draw(); memcpy(was, host_screen, sizeof was); ui.force = 1; ui_draw();
+            if (memcmp(was, host_screen, sizeof was)) { ok = 0; printf("ui:   drawn differently, press %u\n", (unsigned)i); }
+        }
+    }
+    bad += check("kids verse: 5000 random presses", ok);
+    fm1_in.buttons = 0; if (song.playing || seq_counting()) { transport_req = 2; kl_run(4); }
+    project_new(); kids_parts_all(); memset(proj_slot, 0, sizeof proj_slot);
+    memset(&kl, 0, sizeof kl); memset(&klu, 0, sizeof klu);
     ui_power_on();
     kids_ui = 0;
     return bad;
@@ -10878,6 +11043,7 @@ int main(void)
     bad += test_kids_words();
     bad += test_kids_loops();
     bad += test_kids_parts();
+    bad += test_kids_verse();
     bad += test_kids_over();
 #if FELUCCA_SLICE
     bad += test_kids_sounds();

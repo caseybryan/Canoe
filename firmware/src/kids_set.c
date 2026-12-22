@@ -8,7 +8,10 @@
  *   LOUDNESS   KNOB 1..4 the four tracks, in the band's order
  *   STOP AND GO   GLO on the band screen or the drum grid, not a tile: four columns, one a part, and the keys under each (four
  *              white ones and the black ones among them) stop it and start it again, on the next beat (kids_seq.c kp).
- *              KNOB 1..4 too: right plays, left stops. OCT+ everything plays, OCT- or HOME back; GLO again: Felucca's mixer
+ *              KNOB 1..4 too: right plays, left stops. OCT+ everything plays, OCT- or HOME back; GLO again: the next one
+ *   VERSE AND CHORUS   the keys' left half is the VERSE, the right one the CHORUS: a jump there on the next bar
+ *              (kids_verse.c). The first jump makes the chorus, a copy of the verse to change. A knob too: left, right.
+ *              OCT+ asks and makes the other part like this one again. GLO again: STOP AND GO. EDIT on the two: the mixer
  *   EDIT on SPEED and LOUDNESS is Felucca's CLOCK and MIXER (another machine's clock, left and right). HOME tapped on the
  *   band screen opens LOUDNESS; SAVE on the drum grid opens SAVE.
  *   On the last three OCT+ keeps, OCT- puts back what was there; HOME, or any other button, keeps.
@@ -16,7 +19,7 @@
  * A song with another name keeps it, under the MY SONGS picture.
  * NOTES is Felucca's SCALE with QNT SEQ: the keys and the loops already made go onto the scale as they play; the loops
  * themselves are not changed, so another choice (or ALL) brings every note back. */
-enum { KW_OFF, KW_SAVE, KW_SONGS, KW_SPEED, KW_NOTES, KW_LOUD, KW_PARTS };
+enum { KW_OFF, KW_SAVE, KW_SONGS, KW_SPEED, KW_NOTES, KW_LOUD, KW_PARTS, KW_VERSE };
 #define KW_PICS 8u
 #define KW_OWN 255u                                    /* a name that is no picture's */
 #define KW_NOTES_N 7u
@@ -28,7 +31,7 @@ static const struct { const char *name, *say; uint8_t scale, pic; } KW_SCL[KW_NO
     {"ALL", "EVERY NOTE THERE IS", 0, 2}};
 static struct {
     uint8_t open;                                      /* KW_* */
-    uint8_t ask;                                       /* SAVE, MY SONGS: the question is up */
+    uint8_t ask;                                       /* SAVE, MY SONGS, VERSE AND CHORUS: the question is up */
     uint8_t slot, pic;                                 /* the place picked; the picture the song is saved with */
     uint8_t wait;                                      /* SAVE while it plays: stopping first */
     uint8_t btn;                                       /* SAVE went down here: it acts when let go */
@@ -39,7 +42,7 @@ static struct {
 } kw __attribute__((section(".pool")));
 
 static int kids_set_on(void) { return kw.open != KW_OFF; }
-static int kids_parts_on(void) { return kw.open == KW_PARTS; }
+static int kids_parts_on(void) { return kw.open >= KW_PARTS; }   /* .. or VERSE AND CHORUS: the keys are the screen's */
 static uint32_t kw_pic_of(const char *n)
 {
     uint32_t i;
@@ -218,7 +221,17 @@ static uint32_t kids_parts_leds(uint32_t *br, uint32_t *glow)
     uint32_t k, lit = 0, b = 0, g = 0, wait = song.playing ? kp.want ^ kp.out : 0u;
     for (k = 0; k < 27u; k++) {
         uint32_t c = kids_nth(kids_part_key(k));
-        if (seq_is_empty(&trk[c]))
+        if (kw.open == KW_VERSE) {                     /* the part that plays, the one that waits, the other */
+            c = kids_part_key(k) / 2u;
+            if (c == kv.cur)
+                lit |= 1u << k;
+            else if (c == kv.want)
+                b |= 1u << k;
+            else
+                g |= 1u << k;
+            continue;
+        }
+        if (kids_loop_empty(c))
             continue;
         if ((wait >> c) & 1u)
             b |= 1u << k;
@@ -233,6 +246,53 @@ static uint32_t kids_parts_leds(uint32_t *br, uint32_t *glow)
         *glow = g;
     return lit;
 }
+/* VERSE AND CHORUS: part s from the next bar on (stopped: now) */
+static const char *const KV_NAME[2] = {"VERSE", "CHORUS"};
+static void kids_verse_go(uint32_t s)
+{
+    uint32_t f;
+    int made = kv.on;
+    if (!made && s && kids_song_empty()) {
+        ui_message("MAKE A LOOP FIRST");
+        return;
+    }
+    if (chain_busy()) {
+        ui_message("PRESS PLAY TO STOP");
+        return;
+    }
+    f = motion_guard();
+    kv.want = (uint8_t)s;
+    if (!song.playing && s != kv.cur)
+        kids_verse_flip();
+    motion_unguard(f);
+    if (!made && s)
+        ui_message("NOW CHANGE THE CHORUS");
+}
+/* the other part is a copy of this one from its next jump on (kv.len 0), with the same parts stopped */
+static void kids_verse_same(void)
+{
+    uint32_t i, j, f = motion_guard();
+    for (i = 0; i < NTRK; i++) {
+        if (!kv_own(i))
+            continue;
+        for (j = KV_HALF; j < NSTEP; j++)
+            step_clear(&trk[i].step[j]);
+        kv_motion(i, KV_DROP);
+    }
+    memset(kv.len, 0, sizeof kv.len);
+    kv.out = kp.want;
+    motion_unguard(f);
+}
+/* each pass, first (ui_input.c): after a jump the undo copy and the held grid keys are the other part's */
+static void kids_verse_poll(void)
+{
+    if (kv.seen == kv.gen)
+        return;
+    kv.seen = kv.gen;
+    undo.trk = undo.keep = 0;
+    ui.plk_rm = 0;
+    ui.force = 1;
+}
 static void kids_parts_input(uint32_t notes, const int32_t *k)
 {
     uint32_t i, j, was = 0, now = 0;
@@ -244,11 +304,17 @@ static void kids_parts_input(uint32_t notes, const int32_t *k)
             was |= b;
     }
     now &= ~was;
+    if (kw.open == KW_VERSE) {
+        int32_t s = k[0] + k[1] + k[2] + k[3];
+        if (now || s)
+            kids_verse_go(now ? now > 3u : s > 0);
+        return;
+    }
     for (i = 0; i < 4u; i++) {
         uint32_t c = kids_nth(i);
         if (!((now >> i) & 1u) && !k[i])
             continue;
-        if (seq_is_empty(&trk[c]))
+        if (kids_loop_empty(c))
             ui_message("NO LOOP THERE YET");
         else
             kids_part_set(c, k[i] ? k[i] > 0 : !kids_part_on(c));
@@ -362,8 +428,11 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
             n = kw_notes_now();
             kids_notes_put(n >= KW_NOTES_N ? 0u : (uint32_t)clamp((int32_t)n + s, 0, (int32_t)KW_NOTES_N - 1));
         }
-    } else if (kw.open == KW_PARTS) {
-        kids_parts_input(notes, k);
+    } else if (kw.open >= KW_PARTS) {
+        if (!kw.ask) {
+            k[0] += kw.open == KW_VERSE ? s : 0;
+            kids_parts_input(notes, k);
+        }
     } else if (kw.open == KW_LOUD) {
         for (i = 0; i < 4u; i++) {
             track_t *t = &trk[kids_nth(i)];
@@ -386,6 +455,16 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
         for (i = 0; i < NTRK; i++)
             kids_part_set(i, 1);
         ui_message("EVERYBODY PLAYS");
+    } else if (KP(B_OCTUP) && kw.open == KW_VERSE) {
+        ui.force = 1;
+        if (kw.ask) {
+            kw.ask = 0;
+            kids_verse_same();
+            ui_message("NOW THEY ARE THE SAME");
+        } else if (kv.on && kv.want == kv.cur)
+            kw.ask = 1;
+        else
+            ui_message(kv.on ? "WAIT FOR THE JUMP" : "NO CHORUS YET");
     } else if (KP(B_OCTUP))
         kw_yes();
     else if (KP(B_OCTDN)) {
@@ -393,7 +472,7 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
             kw.ask = 0;
             ui.force = 1;
         } else {
-            if (kw.open > KW_SONGS && kw.open != KW_PARTS)
+            if (kw.open > KW_SONGS && kw.open < KW_PARTS)
                 kw_put_back();
             kids_set_close();
         }
@@ -404,7 +483,9 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
             kw.btn = 1;
         else
             kids_set_open(KW_SAVE);
-    } else if ((KP(B_EDIT) && (kw.open == KW_SPEED || kw.open == KW_LOUD)) || (KP(B_GLO) && kw.open == KW_PARTS)) {
+    } else if (KP(B_GLO) && kw.open >= KW_PARTS) {     /* the two take turns */
+        kids_set_open(kw.open == KW_PARTS ? KW_VERSE : KW_PARTS);
+    } else if (KP(B_EDIT) && (kw.open == KW_SPEED || kw.open >= KW_LOUD)) {
         int mix = kw.open != KW_SPEED;                 /* for grown-ups: Felucca's CLOCK, MIXER */
         kids_set_close();
         ui.fam_last[FAM_TRK] = 0;

@@ -1637,6 +1637,7 @@ static void ui_input(void)
     if (scr_input(pressed, notes))                      /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
         return;                                         /* (before the buttons' timers: no tap or hold after it) */
 #if CANOE_KIDS
+    kids_verse_poll();                                  /* Canoe: after a jump to the verse or chorus (kids_set.c) */
     if (kids_over_input(pressed, notes, now))           /* Canoe: HOME + SAVE held: start over (kids_over.c) */
         return;
 #if FELUCCA_SLICE

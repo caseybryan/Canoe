@@ -24,7 +24,7 @@ static struct {
 
 /* STOP AND GO (kids_set.c): the parts stopped, a bit per track. The sequencer goes on under a stopped one and plays none
  * of its steps, so it comes back at its own place in the loop, in time; the keys still play its sound. Performance state:
- * not saved, a song opened or a new one plays whole. want: main, what was asked for; out: the audio ISR, which follows
+ * not saved (but with a chorus, kids_verse.c), a song opened or a new one plays whole. want: main, what was asked for; out: the audio ISR, which follows
  * on the next beat (stopped: at once) */
 static struct {
     volatile uint8_t want, out;
@@ -70,12 +70,16 @@ static void kids_rec_begin(uint32_t step)
 static void kids_started(void)
 {
     kids_parts_start();
+    if (!chain.running)
+        chain.carry = 0;
     kl.bar = ~0u;                                      /* (the first beat makes it 0) */
     if (kl.st == KL_COUNT && (song.rec & KL_BIT))
         kids_rec_begin(0);
 }
+static void kids_verse_stopped(void);                  /* kids_verse.c */
 static void kids_stopped(void)
 {
+    kids_verse_stopped();
     kp.out = kp.want;
     if (kl.st == KL_OFF || kl.st == KL_DONE)
         return;

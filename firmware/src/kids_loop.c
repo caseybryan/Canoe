@@ -9,6 +9,7 @@
  *   after it   REC      again, adding on top      OCT-  takes it back      OCT+  keeps it
  *              SELECT   keeps it, the next track (the band screen)
  *   always     PLAY     stops / plays             HOME  the band screen
+ * A song with a chorus (kids_verse.c): the loop is the part's that plays, but a LONG one is the same in both.
  * The keys play all along. Felucca's step recording is still there for grown-ups (SEQ held + REC). */
 static struct {
     uint8_t open;                                      /* the loop screen is up */
@@ -16,6 +17,7 @@ static struct {
     uint8_t fresh;                                     /* REC held wiped the loop: stopping brings it back */
     uint32_t t0;                                       /* fm1_ms of the REC press that opened it, while held (0: let go) */
     uint8_t bars;                                      /* what an empty track gets (not the drums: 1) */
+    uint8_t vlen, vout;                                /* a song with a chorus: kv.len of the track, kv.out, before REC */
 } klu __attribute__((section(".pool")));
 #define KLU_HOLD 700u                                  /* ms, as HOME's hold */
 
@@ -35,6 +37,15 @@ static void kids_part_set(uint32_t c, int on)
     motion_unguard(f);
 }
 static int kids_loop_on(void) { return klu.open != 0u; }
+static int kids_loop_empty(uint32_t i) { return kids_verse_empty(i, kv.cur); }   /* in the part that plays */
+
+/* a song with a chorus: may track i's loop be `bars` long? A LONG one is both parts' (kids_verse.c), so only where that
+ * takes nothing away: the other part's is the same, or empty */
+static int kids_len_ok(uint32_t i, uint32_t bars)
+{
+    return bars * 16u <= KV_HALF || !kv_own(i) || kids_verse_empty(i, !kv.cur) ||
+           (kv.len[i] == trk[i].p[P_SLEN] && !memcmp(trk[i].step, trk[i].step + KV_HALF, KV_HALF * sizeof(step_t)));
+}
 
 /* playing: track t in the bar the band is in (its length changed) */
 static void kids_in_step(track_t *t)
@@ -54,6 +65,16 @@ static void kids_len_set(track_t *t, uint32_t bars)
 {
     uint32_t old = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), len = bars * 16u, i, f;
     int empty = 1;
+    f = motion_guard();
+    if (len > KV_HALF && kv_own(trk_index(t))) {       /* (kids_len_ok) now it is both parts' */
+        if (kids_verse_empty(trk_index(t), !kv.cur))
+            kv.out |= (uint8_t)(1u << trk_index(t));   /* the other one had none: it stays silent there */
+        for (i = KV_HALF; i < NSTEP; i++)
+            step_clear(&t->step[i]);
+        kv_motion(trk_index(t), KV_DROP);
+        kv.len[trk_index(t)] = 0;
+    }
+    motion_unguard(f);
     for (i = old; i < len; i++)
         empty &= t->step[i].time == ST_REST || (!t->step[i].n && !t->step[i].hit);
     f = motion_guard();
@@ -89,21 +110,28 @@ static void kids_loop_go(void)
         ui_message("PRESS PLAY TO STOP");
         return;
     }
+    if (kv.want != kv.cur) {                           /* a jump waits for its bar: first that, then the loop there */
+        kv.rec = 1;
+        return;
+    }
+    klu.vlen = kv.len[song.sel];
+    klu.vout = kv.out;
     if (mom.n)
         mom_restore();                                 /* (LFO held: its knobs go back first) */
     step_undo_take(t, 0);                              /* one undo for all of it: the length too */
-    if (seq_is_empty(t)) {                             /* an empty track: whole bars, the length last picked */
+    if (kids_loop_empty(song.sel)) {                   /* an empty track: whole bars, the length last picked */
+        uint32_t b = drum_track(t) ? 1u : klu.bars ? klu.bars : 2u;
         f = motion_guard();
-        for (i = 0; i < NSTEP; i++)
+        for (i = 0; i < (kv_own(song.sel) ? KV_HALF : NSTEP); i++)
             step_clear(&t->step[i]);
         t->p[P_SDIV] = 2;
         motion_unguard(f);
-        kids_len_set(t, drum_track(t) ? 1u : klu.bars ? klu.bars : 2u);
+        kids_len_set(t, kids_len_ok(song.sel, b) ? b : 2u);
     }
     kids_part_set(song.sel, 1);                        /* (a QUIET track is heard again, a stopped one plays) */
     kl.click = 1;                                      /* the tick helps when no drums play along */
     for (i = 0; i < NTRK; i++)
-        if (&trk[i] != t && drum_track(&trk[i]) && kids_part_on(i) && !seq_is_empty(&trk[i]))
+        if (&trk[i] != t && drum_track(&trk[i]) && kids_part_on(i) && !kids_loop_empty(i))
             kl.click = 0;
     f = motion_guard();
     kl.trk = song.sel;
@@ -133,15 +161,27 @@ static void kids_loop_go(void)
 static void kids_loop_fresh(void)
 {
     track_t *t = &trk[kl.trk];
-    if (seq_is_empty(t))
+    if (kids_loop_empty(kl.trk))
         return;
-    track_defaults_steps(t);
+    if (kv_own(kl.trk)) {                              /* (the other part's stays) */
+        uint32_t i, f = motion_guard();
+        motion_restore(t);
+        kv_motion(kl.trk, KV_SWAP);
+        kv_motion(kl.trk, KV_DROP);
+        kv_motion(kl.trk, KV_SWAP);
+        for (i = 0; i < KV_HALF; i++)
+            step_clear(&t->step[i]);
+        motion_unguard(f);
+    } else
+        track_defaults_steps(t);
     klu.fresh = 1;
     ui_message("NEW LOOP");
 }
 static void kids_take_back(void)
 {
     undo_swap();
+    kv.len[kl.trk] = klu.vlen;
+    kv.out = klu.vout;
     kids_in_step(&trk[kl.trk]);
     ui.msg2[0] = 0;
 }
@@ -190,7 +230,10 @@ static int kids_loop_input(uint32_t pressed, uint32_t now)
     if (!kids_ui)
         return 0;
     if (!klu.open) {
-        if (!KP(B_REC) || ui.menu || ui.confirm || ui.uboot || name_on() || ui.layer || ui.ly || ui.ml.on || KD(B_SEQ))
+        int late_rec = kv.rec && kv.want == kv.cur;    /* (REC while a jump waited) */
+        if (late_rec)
+            kv.rec = 0;
+        if ((!KP(B_REC) && !late_rec) || ui.menu || ui.confirm || ui.uboot || name_on() || ui.layer || ui.ly || ui.ml.on || KD(B_SEQ))
             return 0;
         kids_loop_go();
         if (!klu.open) {
@@ -231,6 +274,11 @@ static int kids_loop_input(uint32_t pressed, uint32_t now)
         track_t *t = &trk[kl.trk];
         uint32_t b = kids_bars(t), n = s > 0 ? (b >= 2u ? 4u : 2u) : (b >= 4u ? 2u : 1u);
         int back = st == KL_DONE && kids_back_ok();
+        if (!kids_len_ok(kl.trk, n)) {
+            ui_message("2 BARS IS MOST HERE");         /* (the other part has another loop) */
+            n = 2;
+        } else if (kv.on && n == 4u && b != 4u)
+            ui_message("LONG PLAYS IN BOTH");
         if (n * 16u != (uint32_t)t->p[P_SLEN] && t->p[P_SDIV] == 2)
             kids_len_set(t, n);
         if (!drum_track(t))

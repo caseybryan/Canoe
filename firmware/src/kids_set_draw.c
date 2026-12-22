@@ -196,17 +196,34 @@ static void kw_loud_draw(void)
     }
     kw_foot(KW_KEEP, 2);
 }
+/* the FM-1's keys along the bottom, each four white ones in their colour */
+#define KP_KEYS_Y 160
+static void kw_keys(const uint16_t *c)
+{
+    uint32_t k, w, pass;
+    kd_begin(240, 46);
+    for (pass = 0; pass < 2u; pass++)                  /* the white ones, then the black ones over them */
+        for (w = 0, k = 0; k < 27u; k++) {
+            int32_t x = CARD_X((w / 4u) & 3u) + (int32_t)(w & 3u) * 14 + 1;
+            if (!key_black(k)) {
+                if (!pass)
+                    cv_rrect(x, 0, 13, 44, 3, c[(w / 4u) & 3u], T_BG);
+                w++;
+            } else if (pass)
+                cv_rect(x - 5 - (w % 4u ? 0 : 2), 0, 9, 26, T_BG);
+        }
+    kd_end(0, KP_KEYS_Y);
+}
 /* STOP AND GO: a column a part, its picture, the 16 steps of its loop that go by (stopped too: it keeps the time) and what
  * it does; under them the FM-1's keys, each four in the colour of the part they stop and start */
 #define KP_Y 28
 #define KP_H 128
-#define KP_KEYS_Y 160
 static void kw_parts_draw(void)
 {
-    static const khint_t H[2] = {{KC_OCTDN, "BACK"}, {KC_OCTUP, "ALL PLAY"}};
+    static const khint_t H[3] = {{KC_OCTDN, "BACK"}, {KC_GLO, "VERSE"}, {KC_OCTUP, "ALL"}};
     uint32_t i, j, keys = 1u;
     for (i = 0; i < 4u; i++) {
-        uint32_t c = kids_nth(i), role = kd_role(c), some = !seq_is_empty(&trk[c]), on = some && kids_part_on(c);
+        uint32_t c = kids_nth(i), role = kd_role(c), some = !kids_loop_empty(c), on = some && kids_part_on(c);
         const track_t *t = &trk[c];
         const step_t *s = seq_steps(t);
         uint32_t wait = some && song.playing && (((kp.want ^ kp.out) >> c) & 1u), lit = on && midi_lit(c);
@@ -236,29 +253,101 @@ static void kw_parts_draw(void)
         kd_end((uint32_t)CARD_X(i), KP_Y);
     }
     if (kw_new(4, keys)) {
-        uint32_t k, w = 0, pass;
-        kd_begin(240, 46);
-        for (pass = 0; pass < 2u; pass++)              /* the white ones, then the black ones over them */
-            for (w = 0, k = 0; k < 27u; k++) {
-                uint32_t g = kids_part_key(k), c = kids_nth(g);
-                int32_t x = CARD_X((w / 4u) & 3u) + (int32_t)(w & 3u) * 14 + 1;
-                if (!key_black(k)) {
-                    if (!pass)
-                        cv_rrect(x, 0, 13, 44, 3, seq_is_empty(&trk[c]) ? T_SURF : kids_part_on(c) ? KR_COL[kd_role(c)] : T_RAISE, T_BG);
-                    w++;
-                } else if (pass)
-                    cv_rect(x - 5 - (w % 4u ? 0 : 2), 0, 9, 26, T_BG);
-            }
-        kd_end(0, KP_KEYS_Y);
+        uint16_t col[4];
+        for (i = 0; i < 4u; i++) {
+            uint32_t c = kids_nth(i);
+            col[i] = kids_loop_empty(c) ? T_SURF : kids_part_on(c) ? KR_COL[kd_role(c)] : T_RAISE;
+        }
+        kw_keys(col);
     }
-    kw_foot(H, 2);
+    kw_foot(H, 3);
+}
+/* VERSE AND CHORUS: a card each, with its four loops small (16 steps of each); the one that plays is framed and bright */
+static void kw_verse_draw(void)
+{
+    static const khint_t H[3] = {{KC_OCTDN, "BACK"}, {KC_GLO, "PARTS"}, {KC_OCTUP, "COPY"}};
+    uint32_t s, i, j;
+    for (s = 0; s < 2u; s++) {
+        uint32_t cur = s == kv.cur, wait = !cur && s == kv.want, has = !s || kv.on, stop = cur ? kp.want : kv.out;
+        uint32_t sig = (1u + cur + wait * 2u + has * 4u + song.playing * 8u + stop * 16u) * 31u;
+        uint16_t col = has ? KV_COL[s] : T_MID, bg;
+        for (i = 0; has && i < 4u; i++) {
+            uint32_t c = kids_nth(i);
+            sig = fnv(sig, kids_verse_steps(c, s), 32u * sizeof(step_t)) + kids_verse_len(c, s) * 7919u + kd_role(c) * 31u +
+                  (cur && song.playing ? trk[c].seq_idx + 1u : 0u) * 104729u + (uint32_t)trk[c].p[P_MUTE];
+        }
+        if (!kw_new(s, sig))
+            continue;
+        kd_begin(KW_W, KP_H);
+        bg = cur ? ux_mix(T_BG, col, 22) : T_SURF;
+        cv_rrect(0, 0, KW_W, KP_H, 8, wait ? T_TEXT : cur ? col : T_SURF, T_BG);
+        cv_rrect(2, 2, KW_W - 4, KP_H - 4, 6, bg, wait ? T_TEXT : cur ? col : T_SURF);
+        cv_text_in(0, 7, KW_W, &AF_M, KV_NAME[s], cur || wait ? T_TEXT : col, bg);
+        for (i = 0; has && i < 4u; i++) {
+            uint32_t c = kids_nth(i), len = kids_verse_len(c, s), pg = cur && song.playing ? trk[c].seq_idx / 16u * 16u : 0u;
+            const step_t *p = kids_verse_steps(c, s);
+            int on = !((stop >> c) & 1u) && !trk[c].p[P_MUTE];
+            int32_t y = 31 + (int32_t)i * 19;
+            uint16_t rc = on ? KR_COL[kd_role(c)] : T_MID;
+            if (pg >= len)
+                pg = 0;
+            kd_art(5, y, KA_TRK_S_PX, KA_TRK_S[kd_role(c)], rc, bg);
+            for (j = 0; j < 16u && pg + j < len; j++) {
+                int now = cur && song.playing && trk[c].seq_idx == pg + j;
+                cv_rect(28 + (int32_t)j * 5, y + 5, 4, 8, now ? T_TEXT : step_on(&p[pg + j]) ? rc : T_RAISE);
+            }
+        }
+        if (!has) {
+            cv_text_in(0, 48, KW_W, &AF_S, "PRESS HERE", T_TEXT, bg);
+            cv_text_in(0, 64, KW_W, &AF_S, "TO MAKE IT", T_TEXT, bg);
+        }
+        cv_text_in(0, 111, KW_W, &AF_S, wait ? "COMING UP" : !has ? "EMPTY" : cur ? (song.playing ? "PLAYING" : "READY") : "JUMP HERE",
+                   cur || wait ? T_TEXT : T_MID, bg);
+        kd_end(4u + s * (KW_W + 4u), KP_Y);
+    }
+    if (kw_new(4, 1u + kv.cur + kv.want * 2u + kv.on * 4u)) {
+        uint16_t col[4];
+        for (i = 0; i < 4u; i++)
+            col[i] = i / 2u == kv.cur || i / 2u == kv.want ? KV_COL[i / 2u] : T_RAISE;
+        kw_keys(col);
+    }
+    kw_foot(H, kv.on ? 3 : 2);
+}
+/* OCT+ there: the other part like this one? */
+static void kw_same_draw(void)
+{
+    static const khint_t S[2] = {{KC_OCTUP, "YES, COPY IT"}, {KC_OCTDN, "NO, GO BACK"}};
+    uint32_t to = !kv.cur, j;
+    uint16_t bg;
+    char q[24];
+    if (!ui.force)
+        return;
+    kd_begin(KB_RW, KO_CARD_H);
+    bg = ux_mix(T_BG, K_RED, 22);
+    cv_rrect(0, 0, KB_RW, KO_CARD_H, 8, K_RED, T_BG);
+    cv_rrect(2, 2, KB_RW - 4, KO_CARD_H - 4, 6, bg, K_RED);
+    str_cpy(q, "COPY THE ", sizeof q);
+    str_cpy(q + 9, KV_NAME[kv.cur], sizeof q - 9);
+    str_cpy(q + str_len(q), "?", 2);
+    cv_text_in(0, 12, KB_RW, &AF_M, q, T_TEXT, bg);
+    str_cpy(q, "THE OLD ", sizeof q);
+    str_cpy(q + 8, KV_NAME[to], sizeof q - 8);
+    cv_text_in(0, 38, KB_RW, &AF_S, q, T_TEXT, bg);
+    cv_text_in(0, 54, KB_RW, &AF_S, "GOES AWAY", T_TEXT, bg);
+    kd_end(4, KO_CARD_Y);
+    kd_begin(240, KO_LOW_H);
+    for (j = 0; j < 2u; j++)
+        cv_key_hint(52, 4 + (int32_t)j * 23, S[j].key, S[j].act, 1, T_BG);
+    kd_end(0, KO_LOW_Y);
 }
 static void kids_set_draw(void)
 {
     if (ui.force)
         lcd_fill(0, H_HEAD, 240, 240 - H_HEAD, T_BG);
     kd_head();
-    if (kw.ask)
+    if (kw.ask && kw.open == KW_VERSE)
+        kw_same_draw();
+    else if (kw.ask)
         kw_ask_draw();
     else if (kw.open <= KW_SONGS)
         kw_songs_draw();
@@ -268,6 +357,8 @@ static void kids_set_draw(void)
         kw_notes_draw();
     else if (kw.open == KW_PARTS)
         kw_parts_draw();
+    else if (kw.open == KW_VERSE)
+        kw_verse_draw();
     else
         kw_loud_draw();
 }
