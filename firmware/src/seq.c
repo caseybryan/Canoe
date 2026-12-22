@@ -384,9 +384,20 @@ static volatile uint32_t cin_pos;               /* samples into its beat playing
 static uint8_t cin_flush;                       /* the count-in ended in this block: record what was kept */
 static uint8_t cin_note[NTRK][4], cin_vel[NTRK][4], cin_n[NTRK], cin_up[NTRK];   /* kept notes; cin_up bit k: let go */
 static int seq_counting(void) { return cin_left != 0u; }
+static uint32_t step_samples(const track_t *t, uint32_t period, uint32_t idx);
+#if CANOE_KIDS
+#include "kids_seq.c"                          /* Canoe: a kids loop being recorded */
+#define KIDS_COUNTING kids_counting()
+#else
+#define KIDS_COUNTING 0
+#endif
 static uint32_t click_beat_len(void) { return 4u * div_samples(2); }   /* DIV 2: 1/16 */
 static int click_wanted(void)                  /* CLICK REC: while a track is armed (not in a song: no recording) */
 {
+#if CANOE_KIDS
+    if (kl.st == KL_REC && kl.click)
+        return 1;
+#endif
     return click_mode == CLICK_ON || (click_mode == CLICK_REC && song.rec && !chain.running);
 }
 /* the arp's note list (list, its length returned; 0: nothing to play): the held notes (sorted or as played) over OCT
@@ -532,6 +543,10 @@ static void rec_note(track_t *t, uint32_t note, uint32_t vel)
     uint32_t next = t->seq_pos > cur / 2u, sounds;
     int32_t off = rec_nudge(t->seq_pos >= cur ? 0 : next ? -(int32_t)(cur - t->seq_pos) : (int32_t)t->seq_pos, period);
     step_t *s;
+#if CANOE_KIDS
+    if (t == &trk[kl.trk])
+        kl.heard = 1;
+#endif
     if (next)
         idx = (idx + 1u) % len;
     s = &t->step[idx];
@@ -625,6 +640,12 @@ static void rec_hold(track_t *t, uint32_t idx, uint32_t len)
     if (idx == t->rh_start)
         return;                                     /* (recorded ahead into the step now starting) */
     s = &t->step[idx];
+#if CANOE_KIDS
+    if (kl.st == KL_REC && s->time == ST_NOTE && (s->n || s->hit)) {
+        t->rh_n = 0;                                /* a kids loop adds on top: a held note never wipes one there */
+        return;
+    }
+#endif
     t->rh_bak = *s;
     t->rh_last = (uint8_t)idx;
     t->rh_ties++;
@@ -655,6 +676,9 @@ static void rec_release(track_t *t, uint32_t note)
 static __attribute__((noinline)) void cin_keep(track_t *t, uint32_t note, uint32_t vel)
 {
     uint32_t i = trk_index(t), k;
+#if CANOE_KIDS
+    if (!kids_cue(i) || t->p[P_AMODE])
+#endif
     if (cin_left != 1u || cin_pos < click_beat_len() / 2u || !(((song.rec & ~step_record_mask) >> i) & 1u) || t->p[P_AMODE])
         return;
     for (k = 0; k < cin_n[i] && cin_note[i][k] != note; k++)
@@ -672,7 +696,7 @@ static __attribute__((noinline)) void cin_keep(track_t *t, uint32_t note, uint32
 static void input_on(track_t *t, uint32_t note, uint32_t vel)
 {
     last_note = (uint8_t)note;
-    if (cin_left)
+    if (cin_left || KIDS_COUNTING)
         cin_keep(t, note, vel);
     if (rec_on(t) && !t->p[P_AMODE])               /* (ARP on: arp_tick records its notes) */
         rec_note(t, note, vel);
@@ -688,7 +712,7 @@ static void input_off(track_t *t, uint32_t note)
 {
     if (midi_note_held(t, note))
         return;
-    if (cin_left) {                                 /* a kept note let go before step 1: recorded, then let go */
+    if (cin_left || KIDS_COUNTING) {                /* a kept note let go before step 1: recorded, then let go */
         uint32_t i = trk_index(t), k;
         for (k = 0; k < cin_n[i]; k++)
             if (cin_note[i][k] == note)
@@ -915,6 +939,9 @@ static void seq_start(void)
     beat_pos = 0; beat_n = 0;                      /* the ARP LED's beat from the top too */
     clk_pos = CLK_START;                           /* the metronome's first beat with step 0 */
     song.playing = 1;
+#if CANOE_KIDS
+    kids_started();
+#endif
     slicer_start();                                /* slicer.c: its step 0 with the sequencer's */
     perf_start();                                  /* perform.c: its 1/16 grid too */
 }
@@ -936,6 +963,9 @@ static void seq_stop(void)
     cin_left = 0;                                  /* (a count-in: cancelled, nothing recorded) */
     cin_flush = 0;
     memset(cin_n, 0, sizeof cin_n);
+#if CANOE_KIDS
+    kids_stopped();
+#endif
     if (song.g[G_CLOCK])                           /* external clock: the arp stops with the transport, */
         for (i = 0; i < NPART; i++)                /* its sounding note too (HOLD keeps the latched chord) */
             if (trk[i].arp_note)
@@ -1356,6 +1386,10 @@ static void click_tick(uint32_t adv)
                 beat = clk_step ? 1u : 2u;
         }
     }
+#if CANOE_KIDS
+    if (beat)
+        kids_beat(beat);
+#endif
     if (beat && click_wanted())
         click_req = (uint8_t)beat;
 }
@@ -1403,6 +1437,12 @@ static void events_block(uint32_t n)
             seq_start();
         }
         transport_req = 0;
+#if CANOE_KIDS
+    } else if (transport_req == 4u) {                 /* a kids loop from stop: 4 3 2 1 whatever COUNT-IN is */
+        if (!cin_left && !song.playing)
+            kids_count_stopped();
+        transport_req = 0;
+#endif
     }
     if (midi_route != (uint8_t)song.g[G_ROUTE]) {     /* ROUT changed: a block lets go of the other channels */
         midi_route = (uint8_t)song.g[G_ROUTE];
@@ -1485,6 +1525,10 @@ static void events_block(uint32_t n)
         seq_tick(&trk[i], seq_n);
     if (cin_flush)
         cin_record();
+#if CANOE_KIDS
+    if (kl.st == KL_REC)
+        kids_take();
+#endif
     if (song.playing)
         click_tick(seq_n);
     for (i = 0; i < NPART; i++) {

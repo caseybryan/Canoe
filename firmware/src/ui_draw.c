@@ -1642,6 +1642,15 @@ static void ui_draw_page(uint32_t counting)
         ui.force = 0;
         return;
     }
+#if CANOE_KIDS
+    if (kids_loop_on() && !ui.confirm && !name_on()) {  /* Canoe: a loop being recorded, over the page */
+        kids_loop_draw();
+        if (ui.msg_t)
+            ui.msg_t--;
+        ui.force = 0;
+        return;
+    }
+#endif
     if (counting && !ui.confirm && !name_on()) {        /* the count-in: over the page (and a layer) */
         draw_countin();
         draw_head();

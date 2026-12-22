@@ -10236,6 +10236,142 @@ static int test_kids_tiles(void)
     return bad;
 }
 
+/* Canoe: REC makes a loop (kids_seq.c, kids_loop.c), the UI and the sequencer together */
+static uint32_t kl_owed, kl_clicks;
+static void kl_run(uint32_t n)                        /* n frames of 16 ms, the audio's events under them */
+{
+    while (n--) {
+        for (kl_owed += FS * 16u; kl_owed >= CTL * 1000u; kl_owed -= CTL * 1000u) {
+            events_block(CTL);
+            kl_clicks += click_req != 0u;
+            click_req = 0;
+        }
+        frame();
+    }
+}
+static int kl_until(uint32_t st, uint32_t ms) { while (kl.st != st && ms > 16u) { kl_run(1); ms -= 16u; } return kl.st == st; }
+static void kl_tap(uint32_t b) { btn_down(b); kl_run(1); btn_up(b); kl_run(1); }
+static void kl_note(uint32_t k, uint32_t fr) { key_down(k); kl_run(fr); key_up(k); kl_run(1); }
+static uint32_t kl_hits(const track_t *t) { uint32_t i, n = 0; for (i = 0; i < NSTEP; i++) n += step_on(&t->step[i]); return n; }
+static void kl_on(uint32_t sel) { ui_power_on(); memset(&kl, 0, sizeof kl); memset(&klu, 0, sizeof klu); kids_boot(); go_home(); track_select(sel); kl_run(2); }
+static int test_kids_loops(void)
+{
+    static uint16_t was[240 * 240];
+    static step_t old[NSTEP];
+    int bad = 0, ok;
+    uint32_t i, sig, n;
+    kl_on(0);
+    song.g[G_BPM] = 120;
+    kl_clicks = 0;
+    kl_tap(B_REC);
+    bad += check("kids loop: REC from stop counts in, a new loop is 2 bars", kids_loop_on() && kl.st == KL_COUNT && seq_counting() &&
+                 kids_count_left() == 4u && !song.playing && trk[0].p[P_SLEN] == 32);
+    kl_run(10);                                        /* (120: a beat is 31 frames) */
+    for (ok = 1, i = 4; i; i--) { ok &= kids_count_left() == i; kl_run(31); }
+    bad += check("kids loop: 4 3 2 1, a click each, then it plays and records", ok && song.playing && kl.st == KL_REC && song.rec == 1u &&
+                 kl_clicks >= 4u && kl_clicks <= 5u);
+    kl_run(20); kl_note(7, 6); kl_run(30); kl_note(9, 6);
+    n = kl_clicks;
+    ok = kl_until(KL_DONE, 5000);
+    bad += check("kids loop: once round and recording is off, the loop plays on", ok && !song.rec && song.playing && kl_hits(&trk[0]) == 2u && n > 5u);
+    sig = steps_sig(&trk[0]);
+    kl_note(12, 5); kl_run(300);
+    bad += check("kids loop: playing along afterwards changes nothing", steps_sig(&trk[0]) == sig && kids_loop_on());
+    memcpy(old, trk[0].step, sizeof old);
+    kl_tap(B_REC);                                     /* again, on top, the band playing */
+    ok = kl.st == KL_WAIT && song.playing && !song.rec;
+    ok &= kl_until(KL_COUNT, 5000) && song.playing && trk[0].seq_idx == 16u && kids_count_left() == 4u;
+    kl_clicks = 0;
+    ok &= kl_until(KL_REC, 3000) && trk[0].seq_idx == 0u && kl_clicks == 4u;
+    bad += check("kids loop: playing, it waits for the loop, counts over its last bar, starts at its top", ok);
+    kl_run(60); key_down(16);                          /* held over the old notes, past the end */
+    ok = kl_until(KL_DONE, 5000); kl_run(40); key_up(16); kl_run(2);
+    for (i = 0; i < NSTEP; i++) if (step_on(&old[i])) ok &= step_on(&trk[0].step[i]) && trk[0].step[i].note[0] == old[i].note[0];
+    bad += check("kids loop: a second time adds, a long note wipes nothing", ok && kl_hits(&trk[0]) == 3u);
+    kl_tap(B_OCTDN);
+    bad += check("kids loop: OCT- takes the last one back, and only that", !kids_loop_on() && steps_sig(&trk[0]) == sig && !song.octave && msg_is("TOOK IT BACK"));
+    kl_tap(B_REC); kl_until(KL_COUNT, 5000);
+    while (!(kids_count_left() == 1u && (clk_step & 3u) >= 3u)) kl_run(1);
+    key_down(3); key_up(3);
+    ok = kl_until(KL_REC, 1000); kl_run(4);
+    ok &= step_on(&trk[0].step[0]) && kl.heard;
+    bad += check("kids loop: a note just before the first beat is on the first beat", ok);
+    kl_tap(B_REC);
+    bad += check("kids loop: REC while recording: done early, kept", kl.st == KL_DONE && step_on(&trk[0].step[0]) && kids_loop_on());
+    kl_tap(B_OCTUP);
+    ok = !kids_loop_on() && step_on(&trk[0].step[0]) && !song.octave;
+    bad += check("kids loop: OCT+ keeps it", ok && kids_band());
+    sig = steps_sig(&trk[0]);
+    btn_down(B_REC); kl_run(50);
+    ok = seq_is_empty(&trk[0]) && (kl.st == KL_WAIT || kl.st == KL_COUNT);
+    btn_up(B_REC); kl_run(2); kl_tap(B_REC);
+    bad += check("kids loop: REC held wipes the loop for a new one; stopping the count brings it back", ok && steps_sig(&trk[0]) == sig &&
+                 kl.st == KL_OFF && !kids_loop_on() && song.playing && !song.rec);
+    kl_tap(B_REC); kl_until(KL_REC, 9000);
+    for (i = 0; i < 3u; i++) kl_run(251);              /* (2 bars at 120: 4 s) */
+    ok = kl.st == KL_REC;
+    kl_note(5, 4);
+    ok &= kl_until(KL_DONE, 5000);
+    bad += check("kids loop: nothing played: it goes round again, until something is", ok && steps_sig(&trk[0]) != sig);
+    turn(EN_SELECT, 1);
+    bad += check("kids loop: SELECT after it: kept, the next track", !kids_loop_on() && kids_band() && song.sel == 1u);
+    kl_tap(B_REC); turn(EN_K1, 1);
+    ok = trk[1].p[P_SLEN] == 64;
+    ok &= kl_until(KL_COUNT, 9000) && kl.bar % 4u == 3u && kl_until(KL_REC, 3000) && kl.bar % 4u == 0u && trk[1].seq_idx == 0u;
+    bad += check("kids loop: KNOB 1 LONG: 4 bars, starting where the band's fourth ends", ok);
+    kl_tap(B_PLAY);
+    bad += check("kids loop: PLAY with nothing played: stopped, all as it was", !song.playing && !song.rec && !kids_loop_on() && kl.st == KL_OFF &&
+                 trk[1].p[P_SLEN] == 16 && seq_is_empty(&trk[1]));
+    /* the drums, from their grid: the keys are the drums' notes there while the loop is on */
+    kl_tap(B_SEQ);
+    ok = grid_on() && song.grid == 1u;
+    kl_tap(B_REC);
+    ok &= !grid_on() && song.grid == 0u && trk[3].p[P_SLEN] == 16;
+    kl_until(KL_REC, 4000); kl_run(10); kl_note(0, 3);
+    n = kl_hits(&trk[3]);
+    ok &= kl_until(KL_DONE, 3000) && n == 1u;
+    kl_tap(B_HOME);
+    bad += check("kids loop: the drums, 1 bar; HOME keeps it and shows the band", ok && kids_band() && kl_hits(&trk[3]) == 1u && !kids_loop_on() && !ui.menu);
+    kl_run(60);
+    bad += check("kids loop: the HOME press is no hold or second tap", kids_band() && !ui.menu);
+    track_select(3); kl_tap(B_REC); kl_until(KL_REC, 9000); kl_note(2, 3); kl_until(KL_DONE, 3000);
+    n = kl_hits(&trk[3]);
+    turn(EN_K1, 1);
+    ok = trk[3].p[P_SLEN] == 32 && kl_hits(&trk[3]) == 2u * n;
+    turn(EN_K1, -1);
+    ok &= trk[3].p[P_SLEN] == 16;
+    kl_tap(B_OCTDN);
+    bad += check("kids loop: longer repeats what is there; taking it back undoes that too", ok && trk[3].p[P_SLEN] == 16 && kl_hits(&trk[3]) == 1u);
+    btn_down(B_SEQ); kl_run(1); btn_up(B_SEQ); kl_run(1);
+    song.playing = 0; trk[2].p[P_MUTE] = 1; go_home(); track_select(2); kl_tap(B_REC);
+    bad += check("kids loop: a QUIET track is heard again; drums playing: no click", !trk[2].p[P_MUTE] && !kl.click);
+    kl_tap(B_HOME);
+    ok = !seq_counting() && kids_band() && !song.rec; kl_run(200);
+    bad += check("kids loop: HOME in the count-in stops it", ok && !song.playing && !kids_loop_on());
+    /* anything pressed at any time: the screen is a full redraw's, and no recording is left on behind it */
+    for (ok = 1, i = 0; i < 6000u; i++) {
+        static const uint8_t B[8] = {B_REC, B_REC, B_REC, B_OCTDN, B_OCTUP, B_PLAY, B_HOME, B_SEQ};
+        uint32_t r = kids_rand() % 24u;
+        if (r < 8u) kl_tap(B[r]);
+        else if (r < 10u) turn(EN_K1, kids_rand() % 2u ? 1 : -1);
+        else if (r == 10u) turn(EN_SELECT, kids_rand() % 2u ? 1 : -1);
+        else if (r < 16u) kl_note(kids_rand() % 27u, 1u + kids_rand() % 20u);
+        else kl_run(kids_rand() % 60u);
+        if (song.rec && !(kids_loop_on() && kl.st != KL_DONE)) { ok = 0; printf("ui:   rec left on, frame %u\n", (unsigned)i); break; }
+        if (!kids_loop_on() && kl.st != KL_OFF && kl.st != KL_DONE) { ok = 0; printf("ui:   take without its screen\n"); break; }
+        if (kids_loop_on() && i % 4u == 0u) {
+            ui.msg_t = 0; ui_draw(); memcpy(was, host_screen, sizeof was); ui.force = 1; ui_draw();
+            if (memcmp(was, host_screen, sizeof was)) { ok = 0; printf("ui:   drawn differently, step %u st %u\n", (unsigned)i, kl.st); break; }
+        }
+    }
+    bad += check("kids loop: 6000 random presses", ok);
+    ui_power_on();
+    kids_ui = 0;
+    memset(&kl, 0, sizeof kl);
+    memset(&klu, 0, sizeof klu);
+    return bad;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -10257,6 +10393,7 @@ int main(void)
     bad += test_kids_boot();
     bad += test_kids_band();
     bad += test_kids_tiles();
+    bad += test_kids_loops();
 #endif
     bad += test_screen();
     bad += test_favorites();

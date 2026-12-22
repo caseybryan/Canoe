@@ -143,6 +143,10 @@ static void sel_play(uint32_t m, int32_t s)
 
 static uint32_t oct_leds(void)
 {
+#if CANOE_KIDS
+    if (kids_loop_on() && kl.st == KL_DONE)             /* Canoe: a loop just recorded: OCT- takes it back, OCT+ keeps */
+        return 1u | OCT_BREATH;
+#endif
     if (name_on() && !ui.confirm && !ui.menu)           /* NAME: OCT- cancels, OCT+ (breathing) writes */
         return 1u | OCT_BREATH;
     if (layer_set_open())                               /* a SET layer: OCT- puts back (UNDO), OCT+ nothing */
@@ -424,6 +428,10 @@ static void ui_leds(void)
         led_put(nl, panel.btn[B_FX], 1);                /* FX LATCH: lit while an effect or a macro is on */
     if (ui.layer)                                       /* the layer's button breathes while its map is up */
         led_put(nb, panel.btn[layer_btn()], 1);
+#if CANOE_KIDS
+    if (kids_loop_on() && kl.st != KL_REC)              /* Canoe: it breathes until the loop records */
+        led_put(nb, panel.btn[B_REC], 1);
+#endif
     led_put(nl, panel.btn[B_REC], song.rec != 0u && ui.layer != LAYER_REC);   /* (its layer: it breathes) */
     k = oct_leds();
     led_put(nl, panel.btn[B_OCTDN], (int)(k & 1u));
@@ -591,10 +599,20 @@ static uint32_t song_leds(void)
  * starts the transport too (live recording), except on STEP's piano roll (1.2, Discussion #133): there it arms step
  * recording and the transport stays stopped: the keys write the cursor step (seq_entry), PLAY then records live.
  * SEQ + REC explicitly selects cursor entry even while playing (step_rec_toggle). */
+#if CANOE_KIDS
+static void layer_let_go(uint32_t quiet);
+#endif
 static int rec_tap(void)                                /* 1: the arming changed */
 {
     uint8_t bit = (uint8_t)(1u << song.sel);
     uint32_t f;
+#if CANOE_KIDS
+    if (kids_ui) {                                      /* Canoe: a loop, from a layer locked open too */
+        layer_let_go(1);
+        kids_loop_go(fm1_ticks());
+        return 0;
+    }
+#endif
     if (chain_busy()) {
         ui_message("STOP TO RECORD");
         return 0;
@@ -1575,6 +1593,10 @@ static void ui_input(void)
     follow_poll();                                      /* (1.6, #242: SEQ's roll follows the play position) */
     if (scr_input(pressed, notes))                      /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
         return;                                         /* (before the buttons' timers: no tap or hold after it) */
+#if CANOE_KIDS
+    if (kids_loop_input(pressed, now))                  /* Canoe: REC makes a loop (kids_loop.c) */
+        return;
+#endif
     if (mom.n && !mom_down()) {                         /* MOMENTARY: LFO let go (or the menu, a layer ..): back */
         mom_restore();
         ui_message("BACK");
