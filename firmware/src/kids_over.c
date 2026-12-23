@@ -17,6 +17,7 @@ static struct {
 
 static int kids_set_on(void);                          /* kids_set.c */
 static void kids_set_close(void);
+static int kids_song_empty(void);
 static int kids_song_kept(void);                       /* kids_keep.c */
 static int kids_song_new(void);
 static int kids_song_back(void);

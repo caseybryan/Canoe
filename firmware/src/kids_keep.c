@@ -130,3 +130,60 @@ static int kids_song_back(void)
 }
 /* nothing changed since the last start over or swap */
 static int kids_song_same(void) { return kk.have && autosave_sig() == kk.sig; }
+
+/* a song's verse and chorus (kids_verse.c) in the project: chain.rsv and motion.rsv, 0 in every project before and read by
+ * no other firmware, which plays the part that was playing. chain.rsv: the other part's LEN, 6 bits a track; motion.rsv:
+ * bit 0 the part playing, 1..4 the parts stopped in it, 5..8 in the other one, 9..15 KV_MARK */
+#define KV_MARK 0x55u
+static void kids_verse_put(project_t *p)
+{
+    uint32_t i, v = 0, m = kv.cur | (kp.want & 15u) << 1 | (kv.out & 15u) << 5 | KV_MARK << 9;
+    if (!kv.on)
+        return;
+    for (i = 0; i < NTRK; i++)
+        v |= (kv_own(i) ? (uint32_t)kv.len[i] : 0u) << (6u * i);
+    for (i = 0; i < 3u; i++)
+        p->chain.rsv[i] = (uint8_t)(v >> (8u * i));
+    p->motion.rsv[0] = (uint8_t)m;
+    p->motion.rsv[1] = (uint8_t)(m >> 8);
+}
+static void kids_verse_get(project_t *p)               /* IRQs off; p's bytes are 0 again after it */
+{
+    uint32_t i, v = p->chain.rsv[0] | (uint32_t)p->chain.rsv[1] << 8 | (uint32_t)p->chain.rsv[2] << 16;
+    uint32_t m = p->motion.rsv[0] | (uint32_t)p->motion.rsv[1] << 8;
+    uint8_t gen = kv.gen;
+    kids_verse_none();
+    kv.gen = kv.seen = gen;
+    memset(p->chain.rsv, 0, sizeof p->chain.rsv);
+    memset(p->motion.rsv, 0, sizeof p->motion.rsv);
+    if (m >> 9 != KV_MARK)
+        return;
+    for (i = 0; i < NTRK; i++) {
+        uint32_t n = (v >> (6u * i)) & 63u;
+        kv.len[i] = (uint8_t)(n <= KV_HALF && p->t[i].p[P_SLEN] <= (int32_t)KV_HALF ? n : 0u);
+    }
+    kv.cur = kv.want = (uint8_t)(m & 1u);
+    kp.want = kp.out = (uint8_t)((m >> 1) & 15u);
+    kv.out = (uint8_t)((m >> 5) & 15u);
+    kv.on = 1;
+}
+/* autosave_sig: the verse, then the chorus, whichever plays, so a jump alone is no change to save */
+static uint32_t kids_verse_sig(uint32_t h)
+{
+    uint32_t i, s;
+    uint8_t b[2] = {kv.cur ? kv.out : kp.want, kv.cur ? kp.want : kv.out};
+    for (i = 0; i < NTRK; i++) {
+        uint8_t n = (uint8_t)kids_verse_len(i, 1), own = (uint8_t)kv_own(i);
+        h = as_mix(as_mix(h, &n, 1), &own, 1);
+        for (s = 0; s <= own; s++)
+            h = as_mix(h, kids_verse_steps(i, s), (own ? KV_HALF : NSTEP) * sizeof(step_t));
+    }
+    h = as_mix(as_mix(h, &motion.count, 1), &motion.on, 1);
+    for (i = 0; i < motion.count; i++) {
+        motion_event_t e = motion.event[i];
+        if (kv.cur && kv_own(e.place >> 6))
+            e.place ^= KV_HALF;
+        h = as_mix(h, &e, sizeof e);
+    }
+    return as_mix(h, b, sizeof b);
+}

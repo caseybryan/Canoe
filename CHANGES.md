@@ -4,6 +4,16 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
 
 ## Unreleased
 
+- **VERSE and CHORUS: a song with two parts.** Press GLO twice on the band screen or the drum grid. The left half of the keys
+  is the VERSE and the right half is the CHORUS. The first press on the right makes the chorus as a copy of the verse. Then
+  change it: play new loops, change the drums, or stop some of the band there. The verse stays as it was.
+- **Jump between them while it plays.** The jump waits for the next bar, so it is always in time. The top line says which one
+  you are in. The two are saved with the song, and START OVER, MY SONGS and the power-off save bring both back.
+- **Start the other one again.** OCT+ on that screen asks, then copies the part you are in over the other one.
+- **What the two share.** The sounds, the speed and the loudness are the same in both. A SHORT or MEDIUM loop belongs to one
+  part. A LONG loop (4 bars) needs the room of both, so it plays in both. LONG is not offered where it would wipe a loop.
+- **For grown-ups:** the saved song format did not change. A song with a chorus opens in stock Felucca too, which plays the
+  part that was showing. GLO now switches between STOP AND GO and VERSE AND CHORUS, and EDIT there opens Felucca's mixer.
 - **STOP AND GO: stop and start each part.** Press GLO on the band screen or the drum grid. You see DRUMS, BASS, CHORDS and
   TUNE side by side, and the keys under each one light up. Press any of them and that part stops while the others play on.
   Press again and it comes back. It always happens on the next beat, so it stays in time.
@@ -11,7 +21,7 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
   the band, where a stopped part says STOPPED. You can still play its sound on the keys.
 - **PLAY is never silent.** If you stopped every part, pressing PLAY brings them all in. Press REC on a stopped part and it
   plays again.
-- **For grown-ups:** what is stopped is not saved with a song. GLO pressed again is Felucca's mixer, and GLO held is Felucca's
+- **For grown-ups:** what is stopped is not saved with a song, unless it has a chorus. GLO held is Felucca's
   quick layer, as before.
 - **Plain words on the drum grid.** The first screen now says KICK, SNARE, CLAP and HAT instead of BD, SD, CP and CH, and the
   cards on top say STEP, DRUM, HIT and LOUD. The top line shows SPEED and the four beats, like the band screen.

@@ -855,6 +855,11 @@ static void proj_fetch(uint32_t slot)
 }
 #endif
 
+#if CANOE_KIDS
+static void kids_verse_put(project_t *p);          /* kids_keep.c */
+static void kids_verse_get(project_t *p);
+static uint32_t kids_verse_sig(uint32_t h);
+#endif
 static void project_capture(project_t *p)
 {
     uint32_t i;
@@ -876,6 +881,9 @@ static void project_capture(project_t *p)
         fm6_pack(fm6_patch[i], p->fm6[i]);
     }
     p->motion = motion;
+#if CANOE_KIDS
+    kids_verse_put(p);
+#endif
     memcpy(p->mch, song.mch, sizeof p->mch);
     motion_unguard(f);
     memcpy(p->name, proj_name, str_len(proj_name));
@@ -1073,6 +1081,9 @@ static int project_restore_runtime(const project_t *input)
     fm1_irq_off();                                      /* the audio ISR must not see half a project */
     seq_stop();
     transport_req = 0;
+#if CANOE_KIDS
+    kids_verse_get(p);                                  /* Canoe: its verse and chorus (none: as Felucca) */
+#endif
     chain_config = p->chain;
     motion = p->motion;
     memset(motion_active, 0, sizeof motion_active);
@@ -1354,10 +1365,17 @@ static uint32_t autosave_sig(void)
         const track_t *t = &trk[i];
         for (j = 0; j < P_COUNT; j++) {
             int16_t v = motion_base_value(t, j);
+#if CANOE_KIDS
+            if (j == P_SLEN && kv.on)
+                v = (int16_t)kids_verse_len(i, 0);
+#endif
             h = as_mix(h, &v, sizeof v);
         }
         h = as_mix(h, &t->eng_req, 1);
         h = as_mix(h, &t->preset, 1);
+#if CANOE_KIDS
+        if (!kv.on)                                     /* (else kids_verse_sig: whichever part plays) */
+#endif
         h = as_mix(h, t->step, sizeof t->step);
         h = as_mix(h, fm6_patch[i], sizeof fm6_patch[i]);
     }
@@ -1365,6 +1383,11 @@ static uint32_t autosave_sig(void)
         if (i != G_SLOT && i != G_NAME && i != G_LOAD && i != G_SAVE)
             h = as_mix(h, &song.g[i], sizeof song.g[i]);
     h = as_mix(h, song.mch, sizeof song.mch);           /* (1.5.5: MIDI IN TRACK's channels, the project's) */
+#if CANOE_KIDS
+    if (kv.on)
+        h = kids_verse_sig(h);
+    else
+#endif
     h = as_mix(h, &motion, sizeof motion);
     h = as_mix(h, &chain_config, sizeof chain_config);
     return as_mix(h, proj_name, sizeof proj_name);

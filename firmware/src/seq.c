@@ -1266,6 +1266,12 @@ static __attribute__((noinline)) void seq_enter(track_t *t, uint32_t top, uint32
     rec_hold(t, t->seq_idx, len);
 }
 
+#if CANOE_KIDS
+#include "kids_verse.c"                        /* Canoe: a song's verse and chorus */
+#define SEQ_CARRY chain.carry                  /* (0 from PLAY: kids_started) */
+#else
+#define SEQ_CARRY (chain.running ? chain.carry : 0u)
+#endif
 static void seq_tick(track_t *t, uint32_t n)
 {
     uint32_t period, len, top;
@@ -1290,7 +1296,7 @@ static void seq_tick(track_t *t, uint32_t n)
         if (t->seq_pos < cur_len && t->seq_pos != 0x7FFFFFFFu + n)
             break;
         top = t->seq_pos >= 0x7FFFFFFFu;            /* (PLAY, a SONG section: its first step) */
-        t->seq_pos = top ? (chain.running ? chain.carry : 0u) : t->seq_pos - cur_len;
+        t->seq_pos = top ? SEQ_CARRY : t->seq_pos - cur_len;
         t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
         seq_enter(t, top, len);
         if (t->p[P_SQNT] && !t->nd_fired)
@@ -1527,6 +1533,10 @@ static void events_block(uint32_t n)
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
     chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
+#if CANOE_KIDS
+    if (kv.want != kv.cur && song.playing && !chain.running)
+        kids_verse_bar(seq_n);
+#endif
     for (i = 0; i < NTRK; i++)
         seq_tick(&trk[i], seq_n);
     if (cin_flush)
