@@ -41,6 +41,10 @@ static int kids_drums_open(void)
     ui.fam_last[FAM_SEQ] = ui.page;
     ui.home = 0;
     page_entered();
+#if CANOE_KIDS
+    if ((kp.want >> d) & 1u)
+        ui_message("DRUMS ARE STOPPED");            /* (kids_set.c, STOP AND GO) */
+#endif
     return 1;
 }
 
@@ -182,5 +186,5 @@ static int kids_snd_on(void) { return 0; }
 static void kids_snd_close(int keep) { (void)keep; }
 #endif
 #include "kids_over.c"           /* HOME + SAVE held: start over, and the old song back */
-#include "kids_set.c"            /* the tiles' screens: SAVE, MY SONGS, SPEED, NOTES, LOUDNESS */
+#include "kids_set.c"            /* the tiles' screens: SAVE, MY SONGS, SPEED, NOTES, LOUDNESS; and GLO: STOP AND GO */
 #endif

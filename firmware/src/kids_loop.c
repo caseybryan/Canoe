@@ -20,6 +20,20 @@ static struct {
 #define KLU_HOLD 700u                                  /* ms, as HOME's hold */
 
 static int name_on(void);
+/* a part that plays when the band does: not stopped (kids_seq.c kp), not QUIET */
+static int kids_part_on(uint32_t c) { return !((kp.want >> c) & 1u) && !trk[c].p[P_MUTE]; }
+static void kids_part_set(uint32_t c, int on)
+{
+    uint32_t f = motion_guard();
+    if (on) {
+        trk[c].p[P_MUTE] = 0;
+        kp.want &= (uint8_t)~(1u << c);
+    } else
+        kp.want |= (uint8_t)(1u << c);
+    if (!song.playing)
+        kp.out = kp.want;
+    motion_unguard(f);
+}
 static int kids_loop_on(void) { return klu.open != 0u; }
 
 /* playing: track t in the bar the band is in (its length changed) */
@@ -86,10 +100,10 @@ static void kids_loop_go(void)
         motion_unguard(f);
         kids_len_set(t, drum_track(t) ? 1u : klu.bars ? klu.bars : 2u);
     }
-    t->p[P_MUTE] = 0;                                  /* (a QUIET track is heard again) */
+    kids_part_set(song.sel, 1);                        /* (a QUIET track is heard again, a stopped one plays) */
     kl.click = 1;                                      /* the tick helps when no drums play along */
     for (i = 0; i < NTRK; i++)
-        if (&trk[i] != t && drum_track(&trk[i]) && !trk[i].p[P_MUTE] && !seq_is_empty(&trk[i]))
+        if (&trk[i] != t && drum_track(&trk[i]) && kids_part_on(i) && !seq_is_empty(&trk[i]))
             kl.click = 0;
     f = motion_guard();
     kl.trk = song.sel;
@@ -260,6 +274,7 @@ static int kids_loop_input(uint32_t pressed, uint32_t now)
             kids_loop_close();
         } else if (KP(B_OCTUP)) {
             ui_message("LOOP KEPT");
+            str_cpy(ui.msg2, "[GLO] STOP AND START", sizeof ui.msg2);   /* (kids_set.c, STOP AND GO) */
             kids_loop_close();
         } else if (pressed) {                          /* any other button: kept, and it does what it always does */
             kids_loop_close();

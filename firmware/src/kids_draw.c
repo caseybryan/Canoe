@@ -132,7 +132,8 @@ static void kd_steps(const track_t *t, int32_t x0, int32_t d, int32_t base, uint
 static void kd_row(uint32_t c, int32_t y)
 {
     const track_t *t = &trk[c];
-    uint32_t sel = c == song.sel, mute = t->p[P_MUTE] != 0, role = kd_role(c), lit = (uint32_t)midi_lit(c);
+    uint32_t sel = c == song.sel, quiet = t->p[P_MUTE] != 0, stop = (kp.want >> c) & 1u;
+    uint32_t mute = quiet | stop, role = kd_role(c), lit = (uint32_t)midi_lit(c);
     uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), pg = song.playing ? t->seq_idx / 16u : 0u, ph, sig;
     int32_t h = sel ? KB_TALL : KB_LOW, x, w;
     uint16_t col = mute ? T_MID : KR_COL[role], bg;
@@ -146,7 +147,7 @@ static void kd_row(uint32_t c, int32_t y)
         str_cpy(b, kids_snd_name(t), sizeof b);
 #endif
     sig = str_hash(1u + sel + mute * 2u + lit * 4u + role * 8u + (uint32_t)y * 32u, b) + steps_hash(t) * 31u + pg * 7919u +
-          ph * 104729u + len * 1299709u;
+          ph * 104729u + len * 1299709u + stop * 15485863u;
     if (!ui.force && sig == kd.row[c])
         return;
     kd.row[c] = sig;
@@ -158,11 +159,12 @@ static void kd_row(uint32_t c, int32_t y)
     } else {
         cv_rrect(0, 0, KB_RW, h, 8, T_SURF, T_BG);
     }
-    if (mute) {                                        /* its loudness is off: QUIET, and no colour */
-        w = text_w(&AF_S, "QUIET") + 12;
+    if (mute) {                                        /* its part is stopped, or its loudness off: no colour */
+        const char *why = stop ? "STOPPED" : "QUIET";
+        w = text_w(&AF_S, why) + 12;
         x = KB_RW - 7 - w;
         cv_rrect(x, 5, w, 14, 7, T_RAISE, bg);
-        cv_text_in(x, 5 + CAP_IN(S, 14), w, &AF_S, "QUIET", T_TEXT, T_RAISE);
+        cv_text_in(x, 5 + CAP_IN(S, 14), w, &AF_S, why, T_TEXT, T_RAISE);
     } else if (sel) {
         cv_text_r(KB_RW - 9, 6, &AF_S, "ON KEYS", col, bg);
     }
@@ -183,7 +185,7 @@ static void kd_row(uint32_t c, int32_t y)
     } else {
         kd_art(8, (h - KA_TRK_S_PX) / 2, KA_TRK_S_PX, KA_TRK_S[role], lit ? T_TEXT : col, bg);
         x = cv_text_on(34, 3, &AF_S, KR_NAME[role], mute ? T_MID : T_TEXT, bg) + 7;
-        cv_free_text(x, 3, &AF_S, b, T_MID, bg, KB_RW - 62 - x);
+        cv_free_text(x, 3, &AF_S, b, T_MID, bg, KB_RW - (stop ? 78 : 62) - x);
         kd_steps(t, 35, 12, h - 4, pg * 16u, len, ph, col, bg);
     }
     kd_end(4, (uint32_t)y);

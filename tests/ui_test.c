@@ -10482,6 +10482,105 @@ static int test_kids_loops(void)
     return bad;
 }
 
+/* Canoe: STOP AND GO (kids_seq.c kp, kids_set.c): the parts stopped and started on the beat, from the keys and the knobs */
+static uint32_t kp_gates(uint32_t c) { uint32_t i, n = 0; for (i = 0; i < NVOICE; i++) n += trk[c].v[i].gate != 0; return n; }
+static uint32_t kp_col(uint32_t c) { uint32_t n; for (n = 0; n < 3u && kids_nth(n) != c; n++) ; return n; }
+static void kp_key(uint32_t c) { static const uint8_t K[4] = {2, 9, 16, 23}; kl_note(K[kp_col(c)], 2); }
+/* the sequencer sounds a note of track c some time in fr frames */
+static int kp_plays(uint32_t c, uint32_t fr) { int any = 0; while (fr--) { kl_run(1); any |= trk[c].seq_n != 0; } return any; }
+#define KP_B0 (1u << (2u + 7u * kp_col(0)))              /* a key of track 1's column */
+static int test_kids_parts(void)
+{
+    static uint16_t was[240 * 240];
+    int bad = 0, ok;
+    uint32_t i, j, at, br, g, lit;
+    kl_on(0);
+    song.g[G_BPM] = 120;
+    for (i = 0; i < 3u; i++)                           /* bass, chords, tune: a note on each 1/16; the drums: a kick */
+        for (j = 0; j < 16u; j++) { trk[i].step[j].time = ST_NOTE; trk[i].step[j].n = 1; trk[i].step[j].note[0] = (uint8_t)(48u + 12u * i); }
+    for (j = 0; j < 16u; j++) { trk[3].step[j].time = ST_NOTE; trk[3].step[j].hit = 1u << DV_KICK; }
+    kl_tap(B_GLO);
+    bad += check("kids parts: GLO on the band opens STOP AND GO, the keys silent", kids_parts_on() && kids_set_on() && song.grid == 2u && ui.home);
+    for (ok = 1, i = 0; i < 27u; i++) { uint32_t p = key_place(i); if (!key_black(i)) ok &= kids_part_key(i) == p / 4u; else ok &= kids_part_key(i) == kids_part_key(i - 1u); }
+    bad += check("kids parts: four white keys a part, a black one with the white one on its left", ok);
+    kp_key(0);
+    bad += check("kids parts: stopped, a key stops its part at once and sounds nothing", kp.want == 1u && kp.out == 1u && !kp_gates(0) && song.sel == 0u);
+    kp_key(0);
+    kl_tap(B_PLAY); kl_run(20);
+    bad += check("kids parts: again: it plays; PLAY plays the band here", !kp.want && song.playing && kp_plays(0, 10) && kids_parts_on());
+    while ((trk[0].seq_idx & 3u) != 1u) kl_run(1);
+    kp_key(0);
+    ok = kp.want == 1u && !kp.out && kp_plays(0, 9) && !kp.out;
+    lit = kids_parts_leds(&br, &g);
+    ok &= (br & KP_B0) && !(lit & KP_B0) && !(g & KP_B0);
+    for (at = 99u, j = 0; j < 60u && at == 99u; j++) { kl_run(1); if (kp.out) at = trk[0].seq_idx; }
+    bad += check("kids parts: playing, it plays on to the beat (its keys breathe) and stops on it", ok && (at & 3u) == 0u && !trk[0].seq_n);
+    ok = !kp_plays(0, 140) && trk[1].seq_idx == trk[0].seq_idx;
+    bad += check("kids parts: a whole bar with none of its notes, the others play on in step", ok && kp_plays(1, 9) && kp_plays(2, 9) && kp_plays(3, 9));
+    lit = kids_parts_leds(&br, &g);
+    bad += check("kids parts: its keys glow, the others are lit", (g & KP_B0) && !br && (lit & (1u << 26)) && !(lit & g));
+    while ((trk[0].seq_idx & 3u) != 2u) kl_run(1);
+    turn(EN_K1 + kp_col(0), 1);
+    ok = !kp.want && kp.out == 1u && !kp_plays(0, 1);
+    for (at = 99u, j = 0; j < 60u && at == 99u; j++) { kl_run(1); if (!kp.out) at = trk[0].seq_idx; }
+    bad += check("kids parts: its knob to the right: back on the beat, at the band's place", ok && (at & 3u) == 0u && at == trk[1].seq_idx && kp_plays(0, 9));
+    turn(EN_K1 + kp_col(3), -1); turn(EN_K1 + kp_col(3), -1);
+    bad += check("kids parts: a knob to the left stops, once is enough", kp.want == 8u);
+    i = kp_col(1) * 7u;
+    key_down(i); kl_run(1); key_down(i + 2u); kl_run(1); key_up(i); key_up(i + 2u); kl_run(1);
+    bad += check("kids parts: two keys of a part together are one press", kp.want == (8u | 2u));
+    kl_tap(B_OCTUP);
+    bad += check("kids parts: OCT+ all play, no octave", !kp.want && !song.octave && kids_parts_on());
+    kp_key(2); kl_tap(B_OCTDN);
+    bad += check("kids parts: OCT- goes back to the band, the part stays stopped", !kids_set_on() && kids_band() && kp.want == 4u && !song.octave && !song.grid);
+    kl_run(40); track_select(2); kl_run(2);
+    key_down(7); kl_run(2); ok = kp_gates(2) != 0u; key_up(7); kl_run(2);
+    bad += check("kids parts: the keys still play a stopped part's sound", ok && kp.out == 4u);
+    for (i = 0; i < 4u; i++) kids_part_set(i, 0);
+    kl_run(40); ok = kp.out == 15u; kl_tap(B_PLAY); ok &= !song.playing && kp.want == 15u;
+    kl_tap(B_PLAY); kl_run(3);
+    bad += check("kids parts: all four stopped, PLAY brings them all in", ok && song.playing && !kp.want && !kp.out);
+    kids_part_set(3, 0); kl_tap(B_PLAY); kl_tap(B_PLAY); kl_run(3); ok = kp.want == 8u && kp.out == 8u;
+    kl_tap(B_SEQ);
+    bad += check("kids parts: one stopped stays so over PLAY; SEQ says the drums are stopped", ok && grid_on() && msg_is("DRUMS ARE STOPPED"));
+    kl_tap(B_GLO);
+    ok = kids_parts_on(); trk[3].p[P_MUTE] = 1; kids_part_set(3, 1); trk[3].p[P_MUTE] = 1; kp_key(3);
+    bad += check("kids parts: GLO on the drum grid too; a QUIET part is heard again", ok && !trk[3].p[P_MUTE] && !kp.want);
+    kl_tap(B_GLO); kl_run(30);
+    bad += check("kids parts: GLO again is Felucca's mixer", !kids_set_on() && !ui.home && cur_page()->fam == FAM_TRK);
+    go_home(); for (j = 0; j < NSTEP; j++) step_clear(&trk[1].step[j]);
+    kl_tap(B_GLO); kp_key(1);
+    bad += check("kids parts: a part with no loop says so", !kp.want && msg_is("NO LOOP THERE YET"));
+    kids_part_set(0, 0); kl_tap(B_HOME); track_select(0); kl_tap(B_REC);
+    bad += check("kids parts: REC on a stopped part: it plays again", kids_loop_on() && !kp.want);
+    kl_tap(B_HOME); song.playing = 1; kids_part_set(0, 0); project_new();
+    bad += check("kids parts: a new song has every part", !kp.want && !kp.out);
+    for (i = 0; i < 3u; i++)
+        for (j = 0; j < 16u; j += 2u) { trk[i].step[j].time = ST_NOTE; trk[i].step[j].n = 1; trk[i].step[j].note[0] = 60; }
+    kl_run(5); go_home(); kl_tap(B_GLO);
+    for (ok = 1, i = 0; i < 4000u && ok; i++) {        /* anything at any time: the screen is a full redraw's */
+        static const uint8_t B[6] = {B_PLAY, B_OCTUP, B_OCTDN, B_GLO, B_HOME, B_SEQ};
+        uint32_t r = kids_rand() % 24u;
+        if (r < 6u) kl_tap(B[r]);
+        else if (r < 16u) kl_note(kids_rand() % 27u, 1u + kids_rand() % 3u);
+        else if (r < 20u) turn(EN_K1 + kids_rand() % 4u, kids_rand() % 2u ? 1 : -1);
+        else if (r == 20u) trk[kids_rand() % 4u].p[P_MUTE] ^= 1;
+        else if (r == 21u) trk[kids_rand() % 3u].step[kids_rand() % 16u].time = ST_REST;
+        else kl_run(kids_rand() % 20u);
+        if (!kids_parts_on() && kids_rand() % 2u) { if (ui.menu) menu_close(); go_home(); kl_tap(B_GLO); }
+        if ((kids_parts_on() || kids_band()) && i % 4u == 0u) {
+            ui.msg_t = 0; ui_draw(); memcpy(was, host_screen, sizeof was); ui.force = 1; ui_draw();
+            if (memcmp(was, host_screen, sizeof was)) { ok = 0; printf("ui:   drawn differently, step %u\n", (unsigned)i); }
+        }
+        if (!song.playing && kp.want != kp.out) { ok = 0; printf("ui:   stopped, a part still waits, step %u\n", (unsigned)i); }
+    }
+    bad += check("kids parts: 4000 random presses", ok);
+    kids_parts_all();
+    ui_power_on();
+    kids_ui = 0;
+    return bad;
+}
+
 /* Canoe: HOME + SAVE held, START OVER?, ALL NEW, and the old song back (kids_over.c, kids_keep.c) */
 static void ko_hold(uint32_t first, uint32_t second, uint32_t ms)   /* the two, one after the other, then let go */
 {
@@ -10778,6 +10877,7 @@ int main(void)
     bad += test_kids_tiles();
     bad += test_kids_words();
     bad += test_kids_loops();
+    bad += test_kids_parts();
     bad += test_kids_over();
 #if FELUCCA_SLICE
     bad += test_kids_sounds();

@@ -4,6 +4,15 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
 
 ## Unreleased
 
+- **STOP AND GO: stop and start each part.** Press GLO on the band screen or the drum grid. You see DRUMS, BASS, CHORDS and
+  TUNE side by side, and the keys under each one light up. Press any of them and that part stops while the others play on.
+  Press again and it comes back. It always happens on the next beat, so it stays in time.
+- **More ways to do it.** KNOB 1 to 4 work too: right plays, left stops. OCT+ brings everybody in. OCT- or HOME goes back to
+  the band, where a stopped part says STOPPED. You can still play its sound on the keys.
+- **PLAY is never silent.** If you stopped every part, pressing PLAY brings them all in. Press REC on a stopped part and it
+  plays again.
+- **For grown-ups:** what is stopped is not saved with a song. GLO pressed again is Felucca's mixer, and GLO held is Felucca's
+  quick layer, as before.
 - **Plain words on the drum grid.** The first screen now says KICK, SNARE, CLAP and HAT instead of BD, SD, CP and CH, and the
   cards on top say STEP, DRUM, HIT and LOUD. The top line shows SPEED and the four beats, like the band screen.
 - **Plain words behind the other buttons too.** Sounds have a START, DROP, STAY and END. Effects are FUZZ, WIDE, ECHO and HALL.
