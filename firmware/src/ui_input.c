@@ -453,7 +453,7 @@ static void ui_leds(void)
     if (kids_snd_on())
         led_put(nl, panel.btn[B_EDIT], 1);
     if (kids_parts_on())
-        led_put(nl, panel.btn[kw.open == KW_NEW ? B_LFO : kw.open == KW_FILL ? B_ARP : B_GLO], 1);
+        led_put(nl, panel.btn[kw.open == KW_NEW ? B_LFO : kw.open == KW_FILL ? B_ARP : kw.open == KW_COPY ? B_ENV : B_GLO], 1);
     if (ko.st == KO_HOLD) {                             /* .. the two being held for a start over */
         led_put(nb, panel.btn[B_HOME], 1);
         led_put(nb, panel.btn[B_SAVE], 1);
@@ -1493,6 +1493,8 @@ static int page_tap(uint32_t b)
         return 1;
     if (b == B_ARP && (kids_band() || (kids_ui && grid_on())))   /* Canoe: there too, BEAT FILL (kids_fill_poll) */
         return 1;
+    if (b == B_ENV && kids_copy_tap())                   /* Canoe: there too, COPY ME */
+        return 1;
     if (b == B_GLO && kids_parts_tap())                  /* Canoe: on the band screen and the drum grid, STOP AND GO */
         return 1;
 #endif
@@ -1639,6 +1641,7 @@ static void ui_input(void)
     settings_later_poll();                              /* (#197: LIST / FAV written once the view is left or idle) */
     follow_poll();                                      /* (1.6, #242: SEQ's roll follows the play position) */
 #if CANOE_KIDS
+    kids_copy_poll();                                   /* Canoe: COPY ME left: the keys are notes (kids_copy.c) */
     kids_fill_poll(pressed, notes);                     /* Canoe: a fill lasts while its key is held (kids_fill.c) */
 #endif
     if (scr_input(pressed, notes))                      /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */

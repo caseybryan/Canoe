@@ -10958,6 +10958,114 @@ static int test_kids_fill(void)
     return bad;
 }
 
+/* Canoe: COPY ME (kids_copy.c): ENV, the FM-1 plays a tune, the keys play it back */
+static int kc_until(uint32_t st, uint32_t fr) { while (kc.st != st && fr--) kl_run(1); return kc.st == st; }
+static uint32_t kc_key(uint32_t pad) { return KF_WK[pad * 16u / kids_copy_pads()]; }
+static uint32_t kc_sounds(uint32_t c)                  /* the note that is held on track c, 0 none */
+{
+    uint32_t i;
+    for (i = 0; i < NVOICE; i++) if (trk[c].v[i].active && trk[c].v[i].gate) return trk[c].v[i].note;
+    return 0;
+}
+static void kc_copy(void) { uint32_t i, n = kc.n; for (i = 0; i < n; i++) kl_note(kc_key(kc.seq[i]), 3); }
+static int test_kids_copy(void)
+{
+    static uint16_t was[240 * 240];
+    static const uint8_t L[8] = {36, 38, 39, 42, 46, 45, 37, 56};
+    int bad = 0, ok;
+    uint32_t i, j, r, sig, a, b, lit, d, x;
+    fm6_init(); kl_on(0); kids_verse_none(); memset(&kc, 0, sizeof kc); memset((void *)&kg, 0, sizeof kg); kv_song(); go_home(); track_select(2);
+    d = kids_drum_track(); sig = autosave_sig();
+    kl_tap(B_PLAY); kl_run(20); kl_tap(B_ENV); kl_run(2);
+    bad += check("kids copy: ENV on the band: the game, and the band stops", kw.open == KW_COPY && kids_set_on() && !song.playing && song.grid == 4u && kc.st == KCS_SHOW && kc.n == 1u);
+    for (ok = 1, r = 0, i = 0; i < 200u && kc.st == KCS_SHOW; i++) {
+        kl_run(1); x = kc_sounds(2); lit = kids_parts_leds(&a, &b);
+        if (kc.lit && x) { r++; ok &= kc.lit == kc.seq[0] + 1u && x == kg.note[kc_key(kc.seq[0])] && ((lit >> kc_key(kc.seq[0])) & 1u) && !b; }
+        else if (!kc.lit) ok &= !lit;
+    }
+    bad += check("kids copy: its note sounds and its keys are lit, then it is the kid's turn", ok && r > 20u && kc.st == KCS_TURN && !kc_sounds(2));
+    x = kc_key(kc.seq[0]); key_down(x); kl_run(3); ok = kc_sounds(2) == kg.note[x] && kc.st == KCS_GOOD; key_up(x); kl_run(2); ok &= !kc_sounds(2);
+    bad += check("kids copy: the right pad: it sounds the same, YES", ok && kc.best[0] == 1u);
+    for (ok = 1, j = 2; j < 12u; j++) { ok &= kc_until(KCS_SHOW, 100) && kc.n == j && kc_until(KCS_TURN, 1000); kc_copy(); ok &= kc.st == KCS_GOOD && kc.best[0] == j; }
+    for (i = 2; i < kc.n; i++) ok &= kc.seq[i] != kc.seq[i - 1] || kc.seq[i] != kc.seq[i - 2];
+    bad += check("kids copy: each time one note longer, never one three times running", ok && kc.hearts[0] == 3u);
+    kc_until(KCS_SHOW, 100); kl_run(10); x = kc_key((kc.seq[0] + 1u) % 4u); key_down(x); kl_run(4); ok = kc.st == KCS_SHOW && kc.hearts[0] == 3u && kc_sounds(2) != kg.note[x];
+    ok &= kc_until(KCS_TURN, 1000); kl_run(5); ok &= !kc_sounds(2) && !kc.at && kc.st == KCS_TURN; key_up(x); kl_run(2);
+    bad += check("kids copy: a key in the FM-1's turn is silent and does not count, held into the kid's too", ok);
+    kl_tap(B_OCTUP); ok = kc.st == KCS_SHOW && kc.n == 12u && kc.hearts[0] == 3u && kc_until(KCS_TURN, 1000);
+    bad += check("kids copy: OCT+ plays it again, for nothing", ok && !song.octave);
+    x = kc.seq[0]; key_down(kc_key(x)); key_down(kc_key(x) + 1u); kl_run(2); ok = kc.at == 1u; key_up(kc_key(x)); key_up(kc_key(x) + 1u); kl_run(2);
+    x = kc.seq[1]; a = kc_key((x + 1u) % 4u); key_down(kc_key(x)); key_down(a); kl_run(2); ok &= kc.at == 2u && kc.hearts[0] == 3u; key_up(kc_key(x)); key_up(a); kl_run(2);
+    bad += check("kids copy: two keys of a pad are one press; two pads at once: the right one counts", ok);
+    for (ok = 1, i = 0; i < 3u; i++) {
+        ok &= kc_until(KCS_TURN, 1000); x = kc.seq[kc.at]; kl_note(kc_key((x + 1u) % 4u), 2);
+        ok &= kc.st == KCS_MISS && kc.hearts[0] == 2u - i; kids_parts_leds(&a, &b); ok &= (a >> kc_key(x)) & 1u;
+    }
+    bad += check("kids copy: a wrong pad: a heart, the right one breathes, and it plays again", ok);
+    ok = kc_until(KCS_OVER, 200); kl_run(200); ok &= kc.st == KCS_OVER && kc.best[0] == 11u && kc.n == 12u; kl_tap(B_OCTUP);
+    bad += check("kids copy: three wrong ones: over; OCT+ a new game, the best one kept", ok && kc.st == KCS_SHOW && kc.n == 1u && kc.hearts[0] == 3u && kc.best[0] == 11u);
+    turn(EN_SELECT, 1); kl_run(1); ok = kc.lv == 1u && kids_copy_pads() == 8u && kc.n == 1u;
+    for (i = 1; i < 8u; i++) ok &= kg.note[kc_key(i)] > kg.note[kc_key(i - 1u)] && scale_snap(TSEL, kg.note[kc_key(i)]) == kg.note[kc_key(i)];
+    ok &= kg.note[kc_key(7)] == kg.note[0] + 12u;
+    for (j = 1; j < 10u; j++) { ok &= kc_until(KCS_TURN, 1000) && kc.n == j; kc_copy(); ok &= kc.st == KCS_GOOD; }
+    bad += check("kids copy: HARD: eight pads, a scale up to the octave, its own best", ok && kc.best[1] == 9u && kc.best[0] == 11u);
+    for (ok = 1, i = 0; i < KW_NOTES_N; i++) {
+        kl_tap(B_HOME); kids_notes_put(i); track_select(1); kl_tap(B_ENV); kl_run(2);
+        for (j = 1; j < 8u; j++) ok &= kg.note[kc_key(j)] > kg.note[kc_key(j - 1u)] && scale_snap(TSEL, kg.note[kc_key(j)]) == kg.note[kc_key(j)];
+        turn(EN_SELECT, -1); kl_run(1); for (j = 1; j < 4u; j++) ok &= kg.note[kc_key(j)] > kg.note[kc_key(j - 1u)]; turn(EN_SELECT, 1); kl_run(1);
+    }
+    kl_tap(B_HOME); kids_notes_put(6);
+    bad += check("kids copy: with every choice of NOTES the pads go up, in the scale", ok);
+    sig = autosave_sig(); track_select(d); kl_tap(B_ENV); kl_run(2); for (ok = 1, i = 0; i < 8u; i++) ok &= kg.note[kc_key(i)] == L[i];
+    turn(EN_SELECT, -1); kl_run(1); for (i = 0; i < 4u; i++) ok &= kg.note[kc_key(i)] == L[i];
+    bad += check("kids copy: the drums on the keys: a drum a pad", ok);
+    kl_tap(B_HOME); track_select(2); kl_tap(B_ENV); turn(EN_SELECT, 2); kl_run(1); ok = kc.lv == 2u && kc_until(KCS_TURN, 1000) && !kc.who;
+    for (i = 0; i < 6u; i++) {
+        kc_copy(); ok &= kc.st == KCS_ADD && kc.who == (i & 1u) && kc.n == i + 1u; kl_run(60); ok &= kc.st == KCS_ADD;
+        x = kids_rand() % 4u; kl_note(kc_key(x), 3); ok &= kc.st == KCS_PASS && kc.n == i + 2u && kc.seq[i + 1u] == x && kc.who != (i & 1u) && kc_until(KCS_TURN, 200);
+    }
+    bad += check("kids copy: 2 PLAYERS: copy, add one, the other's turn, without a repeat", ok);
+    for (i = 0; i < 3u; i++) { ok &= kc_until(KCS_TURN, 1000); kl_note(kc_key((kc.seq[0] + 1u) % 4u), 2); }
+    bad += check("kids copy: 2 PLAYERS: hearts of their own, out of them it is over", ok && kc_until(KCS_OVER, 200) && !kc.hearts[0] && kc.hearts[1] == 3u);
+    kl_tap(B_PLAY); ok = kc_until(KCS_TURN, 1000) && !song.playing;
+    while (ok && kc.n < KC_MAX) { kc_copy(); kl_note(kc_key(kc.n % 4u), 3); ok &= kc_until(KCS_TURN, 200); }
+    kc_copy(); bad += check("kids copy: PLAY a new game; a tune of 32 copied: over, all of it", ok && kc.st == KCS_OVER && kc.hearts[kc.who]);
+    kl_tap(B_PLAY); while (!kc.lit) kl_run(1); kl_run(2); ok = kc_sounds(2) != 0u; key_down(5); kl_tap(B_HOME); kl_run(4);
+    ok &= kids_band() && !kids_set_on() && !kc_sounds(2) && !kg.play && !song.grid; key_up(5); kl_run(2); key_down(5); kl_run(2); ok &= kc_sounds(2) == kb_map(&trk[2], 5); key_up(5); kl_run(3);
+    bad += check("kids copy: HOME in the middle of a note: silence, and the keys are the band's again", ok && !kc_sounds(2) && !kg.dead);
+    kl_tap(B_ENV); kl_tap(B_EDIT); kl_run(20); ok = !kids_set_on() && !ui.home && cur_page()->fam == FAM_ENV; kl_tap(B_ENV); kl_run(3);
+    bad += check("kids copy: EDIT there: Felucca's ENV page, where ENV is Felucca's", ok && !kids_set_on());
+    kids_drums_open(); kl_tap(B_ENV); ok = kw.open == KW_COPY; btn_down(B_ARP); kl_run(30); ok &= !kids_set_on() && kf.on == KF_BUILD; btn_up(B_ARP); kl_run(20); kl_tap(B_PLAY);
+    go_home(); kl_tap(B_ENV); kl_tap(B_LFO); kl_run(3); ok &= kw.open == KW_NEW; kl_tap(B_ENV); kl_run(3); ok &= !kids_set_on() || kw.open == KW_COPY; if (song.playing) kl_tap(B_PLAY);
+    bad += check("kids copy: from the drum grid too; ARP and LFO there do their own thing", ok);
+    kl_tap(B_HOME); go_home(); track_select(2); trk[2].p[P_MUTE] = 1; kl_tap(B_ENV); ok = msg_is("THIS ONE IS QUIET") && !kids_set_on(); trk[2].p[P_MUTE] = 0;
+    bad += check("kids copy: a QUIET part: it says so", ok);
+    /* anything at any time: the song as it was, nothing left sounding, the screen is a full redraw's */
+    kl_on(0); kv_song(); go_home(); track_select(2); sig = autosave_sig();
+    for (ok = 1, i = 0; i < 4000u && ok; i++) {
+        static const uint8_t B[8] = {B_PLAY, B_OCTDN, B_HOME, B_ENV, B_OCTUP, B_OCTUP, B_SEQ, B_FX};
+        r = kids_rand() % 40u;
+        if (!kids_set_on()) { for (a = 0; a < 27u; a++) key_up(a); kl_run(1); go_home(); kl_tap(B_ENV); ok &= kw.open == KW_COPY; }
+        if (r < 8u && kids_rand() % 3u == 0u) kl_tap(B[r]);
+        else if (r == 8u) turn(EN_SELECT, (int32_t)(kids_rand() % 3u) - 1);
+        else if (r < 20u) { a = kids_rand() % 27u; if ((fm1_in.notes >> a) & 1u) key_up(a); else key_down(a); }
+        else if (r < 32u && kc.st == KCS_TURN) { for (a = 0; a < 27u; a++) key_up(a); kl_run(1); if (kc.st == KCS_TURN) kl_note(kc_key(kc.seq[kc.at]), 2); }
+        kl_run(kids_rand() % 20u + 1u);
+        if (ui.menu) menu_close();
+        if (autosave_sig() != sig) { ok = 0; printf("ui:   the song changed, press %u r %u\n", (unsigned)i, (unsigned)r); }
+        if (i % 4u == 0u && kw.open == KW_COPY) {
+            ui.msg_t = ui.hot_t = ui.bpm_t = 0; ui.msg2[0] = 0; ui_draw(); memcpy(was, host_screen, sizeof was); ui.force = 1; ui_draw();
+            if (memcmp(was, host_screen, sizeof was)) { ok = 0; printf("ui:   drawn differently, press %u r %u st %u\n", (unsigned)i, (unsigned)r, kc.st); }
+        }
+    }
+    for (a = 0; a < 27u; a++) key_up(a); kl_run(2); if (kids_set_on()) kl_tap(B_HOME); kl_run(5);
+    bad += check("kids copy: 4000 random presses, then left: silence", ok && !kc_sounds(2) && !kc.st && !kg.play && !kg.dead);
+    fm1_in.buttons = 0; if (song.playing || seq_counting()) { transport_req = 2; kl_run(4); }
+    project_new(); kids_parts_all(); memset(&kl, 0, sizeof kl); memset(&klu, 0, sizeof klu); memset(&kc, 0, sizeof kc);
+    ui_power_on(); kids_ui = 0;
+    return bad;
+}
+
 /* Canoe: HOME + SAVE held, START OVER?, ALL NEW, and the old song back (kids_over.c, kids_keep.c) */
 static void ko_hold(uint32_t first, uint32_t second, uint32_t ms)   /* the two, one after the other, then let go */
 {
@@ -11258,6 +11366,7 @@ int main(void)
     bad += test_kids_verse();
     bad += test_kids_new();
     bad += test_kids_fill();
+    bad += test_kids_copy();
     bad += test_kids_over();
 #if FELUCCA_SLICE
     bad += test_kids_sounds();

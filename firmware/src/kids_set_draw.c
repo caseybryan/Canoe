@@ -15,9 +15,10 @@ static void kw_art(int32_t x, int32_t y, uint32_t pic, uint16_t fg, uint16_t bg)
 /* a card across the screen: a picture, a word and a line under it */
 #define KW_CARD_Y 28
 #define KW_CARD_H 62
-static void kw_card(const uint8_t *art, uint16_t col, const char *top, const char *word, const char *say)
+static void kw_card(const uint8_t *art, uint16_t col, const char *top, const char *word, const char *say, uint32_t hearts)
 {
     uint16_t bg;
+    int32_t x, r;
     kd_begin(KB_RW, KW_CARD_H);
     bg = ux_mix(T_BG, col, 22);
     cv_rrect(0, 0, KB_RW, KW_CARD_H, 8, col, T_BG);
@@ -26,6 +27,12 @@ static void kw_card(const uint8_t *art, uint16_t col, const char *top, const cha
     cv_text_on(59, 4, &AF_S, top, col, bg);
     cv_text_on(58, 15, &AF_L, word, T_TEXT, bg);
     cv_text_on(59, 46, &AF_S, say, T_TEXT, bg);
+    for (x = KB_RW - 22; hearts--; x -= 16) {          /* COPY ME: the hearts left */
+        cv_rrect(x, 5, 7, 7, 3, K_RED, bg);
+        cv_rrect(x + 6, 5, 7, 7, 3, K_RED, bg);
+        for (r = 0; r < 6; r++)
+            cv_rect(x + 1 + r, 9 + r, 11 - 2 * r, 1, K_RED);
+    }
     kd_end(4, KW_CARD_Y);
 }
 static void kw_foot(const khint_t *h, uint32_t n)
@@ -131,7 +138,7 @@ static void kw_speed_draw(void)
         str_cpy(b + str_len(b), " BEATS A MINUTE", sizeof b - str_len(b));
         kw_card(KA_TILE[KT_SPEED], K_GREEN, "SPEED",
                 ext ? "FOLLOW" : v < 70 ? "SLEEPY" : v < 100 ? "SLOW" : v < 135 ? "MEDIUM" : v < 175 ? "FAST" : "SUPER FAST",
-                ext ? "ANOTHER BOX SETS IT" : b);
+                ext ? "ANOTHER BOX SETS IT" : b, 0);
     }
     if (kw_new(2, 1u + (uint32_t)v))
         kw_bar(98, KC_K1, "SPEED", "SLOW", "FAST", v - GP[G_BPM].min, GP[G_BPM].max - GP[G_BPM].min, K_GREEN);
@@ -146,7 +153,7 @@ static void kw_notes_draw(void)
     uint16_t col = own ? K_TEAL : KW_COL[KW_SCL[n].pic];
     if (kw_new(0, 1u + n))
         kw_card(own ? KA_TILE[KT_NOTES] : KA_SONG[KW_SCL[n].pic], col, "NOTES", own ? "A MIX" : KW_SCL[n].name,
-                own ? "TURN KNOB 1 TO PICK" : KW_SCL[n].say);
+                own ? "TURN KNOB 1 TO PICK" : KW_SCL[n].say, 0);
     if (kw_new(1, 1u + mask + (uint32_t)t->p[P_ROOT] * 65536u + n * 0x1000000u)) {   /* the FM-1's 27 keys, the notes in colour */
         kd_begin(240, 74);
         for (pass = 0; pass < 2u; pass++)              /* the white ones, then the black ones over them */
@@ -196,9 +203,9 @@ static void kw_loud_draw(void)
     }
     kw_foot(KW_KEEP, 2);
 }
-/* the FM-1's keys along the bottom, each four white ones in their colour */
+/* the FM-1's keys along the bottom, each four white ones in their colour (per: 2, each two) */
 #define KP_KEYS_Y 160
-static void kw_keys(const uint16_t *c)
+static void kw_keys(const uint16_t *c, uint32_t per)
 {
     uint32_t k, w, pass;
     kd_begin(240, 46);
@@ -207,7 +214,7 @@ static void kw_keys(const uint16_t *c)
             int32_t x = CARD_X((w / 4u) & 3u) + (int32_t)(w & 3u) * 14 + 1;
             if (!key_black(k)) {
                 if (!pass)
-                    cv_rrect(x, 0, 13, 44, 3, c[(w / 4u) & 3u], T_BG);
+                    cv_rrect(x, 0, 13, 44, 3, c[(w & 15u) / per], T_BG);
                 w++;
             } else if (pass)
                 cv_rect(x - 5 - (w % 4u ? 0 : 2), 0, 9, 26, T_BG);
@@ -245,7 +252,7 @@ static void kw_parts_draw(void)
         bg = on ? ux_mix(T_BG, col, 22) : T_SURF;
         cv_rrect(0, 0, CARD_W, KP_H, 8, wait ? T_TEXT : on ? col : T_SURF, T_BG);
         cv_rrect(2, 2, CARD_W - 4, KP_H - 4, 6, bg, wait ? T_TEXT : on ? col : T_SURF);
-        kd_art((CARD_W - KA_DISC_PX) / 2, 6, KA_DISC_PX, KA_DISC[0], lit ? T_TEXT : on ? col : T_RAISE, bg);
+        kd_disc((CARD_W - KA_DISC_PX) / 2, 6, lit ? T_TEXT : on ? col : T_RAISE, bg);
         kd_art((CARD_W - KA_TRK_L_PX) / 2, 6 + (KA_DISC_PX - KA_TRK_L_PX) / 2, KA_TRK_L_PX, KA_TRK_L[role], on ? T_BG : T_MID,
                lit ? T_TEXT : on ? col : T_RAISE);
         cv_text_in(0, 51, CARD_W, &AF_S, KR_NAME[role], some ? T_TEXT : T_MID, bg);
@@ -263,7 +270,7 @@ static void kw_parts_draw(void)
             uint32_t c = kids_nth(i);
             col[i] = kids_loop_empty(c) ? T_SURF : kids_part_on(c) ? KR_COL[kd_role(c)] : T_RAISE;
         }
-        kw_keys(col);
+        kw_keys(col, 4);
     }
     kw_foot(sup ? N : H, 3);
 }
@@ -303,8 +310,48 @@ static void kw_fill_draw(void)
         kd_end((uint32_t)CARD_X(i), KP_Y);
     }
     if (ui.force)
-        kw_keys(COL);
+        kw_keys(COL, 4);
     kw_foot(H, 2);
+}
+/* COPY ME: whose turn it is and how it goes, the pads (the one that sounds is white), and the keys under them */
+static void kw_copy_draw(void)
+{
+    static const uint16_t COL[8] = {K_RED, K_ORANGE, K_GOLD, K_GREEN, K_TEAL, K_BLUE, K_PURPLE, K_PINK};
+    static const uint8_t FOUR[4] = {0, 2, 3, 5};
+    static const char *const LV[3] = {"EASY", "HARD", "2 PLAYERS"};
+    uint32_t i, n = kids_copy_pads(), st = kc.st, turn = st == KCS_TURN, two = kc.lv == 2u, hearts = kc.hearts[kc.who];
+    uint32_t over = st == KCS_OVER, win = over && hearts, lost = over && !hearts, held = kc_held(), keys = n;
+    const char *who = kc.who ^ (two && lost) ? "PLAYER 2" : "PLAYER 1", *say;   /* (lost: the other one) */
+    const khint_t H[3] = {{KC_OCTDN, "BACK"}, {KC_SELECT, "LEVEL"}, {KC_OCTUP, over ? "AGAIN" : "HEAR"}};
+    uint16_t key[8];
+    char b[32];
+    if (kw_new(0, 1u + st + kc.lv * 8u + kc.who * 32u + hearts * 64u + kc.n * 256u + (turn ? kc.at : 0u) * 16384u)) {
+        str_cpy(b, over ? "YOU COPIED " : turn ? "NOTE " : "NOTES: ", sizeof b);
+        fmt_int(b + str_len(b), (int32_t)(turn ? kc.at + 1u : kc.n - lost));
+        if (turn || (over && !two)) {
+            str_cpy(b + str_len(b), turn ? " OF " : "  BEST ", sizeof b - str_len(b));
+            fmt_int(b + str_len(b), turn ? kc.n : kc.best[kc.lv]);
+        }
+        say = st == KCS_MISS ? "IT WAS THE WHITE ONE" : !two || win ? b : st == KCS_SHOW ? (kc.who ? "THEN PLAYER 2" : "THEN PLAYER 1") :
+              st == KCS_ADD ? "NOW ADD A NOTE" : st == KCS_PASS ? "GET READY" : over ? "WINS THE GAME" : b;
+        kw_card(KA_SONG[over ? 2 : 1], st == KCS_MISS ? K_RED : st == KCS_GOOD || over ? K_GOLD : st == KCS_SHOW ? K_BLUE : K_GREEN,
+                LV[kc.lv], st == KCS_MISS ? "OOPS" : win ? "ALL OF IT" : st == KCS_SHOW ? "LISTEN" : st == KCS_GOOD ? "YES" :
+                two ? who : over ? "WELL DONE" : "YOUR TURN", say, hearts);
+    }
+    for (i = 0; i < n; i++) {
+        uint16_t col = COL[n == 4u ? FOUR[i] : i];
+        int on = st == KCS_SHOW ? kc.lit == i + 1u : st == KCS_GOOD || (st == KCS_MISS && kc.seq[kc.at] == i) || ((held >> i) & 1u);
+        key[i] = on ? T_TEXT : col;
+        keys = keys * 2u + (uint32_t)on;
+        if (!kw_new(1u + i, 1u + n * 2u + (uint32_t)on))
+            continue;
+        kd_begin(n == 4u ? CARD_W : 28u, 60);
+        cv_rrect(0, 0, n == 4u ? CARD_W : 28, 60, 8, key[i], T_BG);
+        kd_end((uint32_t)(n == 4u ? CARD_X(i) : CARD_X(i / 2u) + (int32_t)(i & 1u) * 29), 95);
+    }
+    if (kw_new(9, keys))
+        kw_keys(key, 16u / n);
+    kw_foot(H, 3);
 }
 /* VERSE AND CHORUS: a card each, with its four loops small (16 steps of each); the one that plays is framed and bright */
 static void kw_verse_draw(void)
@@ -353,7 +400,7 @@ static void kw_verse_draw(void)
         uint16_t col[4];
         for (i = 0; i < 4u; i++)
             col[i] = i / 2u == kv.cur || i / 2u == kv.want ? KV_COL[i / 2u] : T_RAISE;
-        kw_keys(col);
+        kw_keys(col, 4);
     }
     kw_foot(H, kv.on ? 3 : 2);
 }
@@ -401,6 +448,8 @@ static void kids_set_draw(void)
         kw_notes_draw();
     else if (kw.open == KW_PARTS || kw.open == KW_NEW)
         kw_parts_draw();
+    else if (kw.open == KW_COPY)
+        kw_copy_draw();
     else if (kw.open == KW_FILL)
         kw_fill_draw();
     else if (kw.open == KW_VERSE)

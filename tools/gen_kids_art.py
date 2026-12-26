@@ -180,14 +180,10 @@ def moon(p):
     p.oval(-.25, -1.05, 1.35, .55, ink=0)
 
 
-def disc(p):
-    p.oval(-1, -1, 1, 1)
-
-
 SMALL, BIG, TILE = 18, 26, 36
 ART = ([("KA_TRK_S", SMALL, f) for f in (drums, bass, chords, tune)] +
        [("KA_TRK_L", BIG, f) for f in (drums, bass, chords, tune)] +
-       [("KA_TILE", TILE, f) for f in (save, songs, over, speed, notes, loud)] + [("KA_DISC", 42, disc)] +
+       [("KA_TILE", TILE, f) for f in (save, songs, over, speed, notes, loud)] +
        [("KA_SONG", TILE, f) for f in (cat, rocket, tune, heart, sun, rain, ghost, moon)])
 
 
