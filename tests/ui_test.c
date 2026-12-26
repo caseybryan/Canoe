@@ -10139,7 +10139,7 @@ static int test_kids_band(void)
     bad += check("kids: ALGORITHM picks the row below too", song.sel == 0u);
     btn_down(B_GLO); frame(); turn(EN_SELECT, 2); btn_up(B_GLO); frame();
     bad += check("kids: GLO held + SELECT is still the tempo", song.g[G_BPM] == bpm + 2 && song.sel == 0u);
-    press(B_FX); frames(320); turn(EN_SELECT, 1);
+    press(B_SCL); frames(320); turn(EN_SELECT, 1);
     bad += check("kids: SELECT on any other page is the tempo, as stock", !ui.home && song.g[G_BPM] == bpm + 3 && song.sel == 0u);
     press(B_HOME); frames(320);
     for (k = 0; k < 4u; k++) {
@@ -10268,8 +10268,8 @@ static int test_kids_tiles(void)
     press(B_OCTDN); ok &= trk[3].p[P_LEVEL] == 100 && trk[0].p[P_LEVEL] == 100 && trk[1].p[P_MUTE] == 1;
     bad += check("kids: LOUDNESS: KNOB 1..4 are the band's rows, QUIET is heard again when turned up", ok);
     trk[1].p[P_MUTE] = 0;
-    kids_tile_go(KT_LOUD); press(B_FX); frames(320);
-    bad += check("kids: another button leaves the screen and does its own job", !kids_set_on() && !ui.home && cur_page()->fam == FAM_FX);
+    kids_tile_go(KT_LOUD); press(B_SCL); frames(320);
+    bad += check("kids: another button leaves the screen and does its own job", !kids_set_on() && !ui.home && cur_page()->fam == FAM_SCL);
     kids_tile_go(KT_SAVE); btn_down(B_SAVE); frames(60); btn_down(B_HOME); frames(1700); btn_up(B_SAVE); btn_up(B_HOME); frames(60);
     bad += check("kids: HOME + SAVE over SAVE is START OVER?, nothing saved", ui.confirm == CF_CLEAR_ALL && !kids_set_on() && !project_used(1));
     press(B_OCTDN);
@@ -11045,7 +11045,7 @@ static int test_kids_copy(void)
     for (ok = 1, i = 0; i < 4000u && ok; i++) {
         static const uint8_t B[8] = {B_PLAY, B_OCTDN, B_HOME, B_ENV, B_OCTUP, B_OCTUP, B_SEQ, B_FX};
         r = kids_rand() % 40u;
-        if (!kids_set_on()) { for (a = 0; a < 27u; a++) key_up(a); kl_run(1); go_home(); kl_tap(B_ENV); ok &= kw.open == KW_COPY; }
+        if (kw.open != KW_COPY) { for (a = 0; a < 27u; a++) key_up(a); kl_run(1); if (kids_set_on()) kl_tap(B_HOME); go_home(); kl_tap(B_ENV); ok &= kw.open == KW_COPY; }
         if (r < 8u && kids_rand() % 3u == 0u) kl_tap(B[r]);
         else if (r == 8u) turn(EN_SELECT, (int32_t)(kids_rand() % 3u) - 1);
         else if (r < 20u) { a = kids_rand() % 27u; if ((fm1_in.notes >> a) & 1u) key_up(a); else key_down(a); }
