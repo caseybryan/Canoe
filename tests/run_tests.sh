@@ -650,6 +650,7 @@ else
         node web/emu/emu_test.mjs build/emu/felucca.wasm "$OUT/emu_native.f32"
     run "browser emulator, Canoe: MY SOUNDS, a sound sent from the page, its pieces on the keys" node web/emu/sounds_test.mjs
     run "browser emulator, Canoe: VERSE AND CHORUS, made with the panel, kept over a power-off and in MY SONGS" node web/emu/verse_test.mjs
+    run "browser emulator, Canoe: SURPRISE ME, one press is heard, another differs, OCT- goes back" node web/emu/new_test.mjs
 fi
 
 echo "== summary: $npass passed"

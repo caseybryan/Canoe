@@ -51,11 +51,14 @@ static void kids_over_back(void)
     ui.msg2[0] = 0;
     ui_message(ok ? "OLD SONG IS BACK" : "NO OLD SONG");
 }
-/* SAVE held (Felucca's undo): just after a start over it is that. 1: done here */
+static int kids_new_undo(void);                        /* kids_new.c */
+/* SAVE held (Felucca's undo): just after a start over it is that, after a surprise the kid's own loops. 1: done here */
 static int kids_over_undo(void)
 {
-    if (!kids_ui || undo.trk || !kids_song_same())
+    if (!kids_ui || undo.trk)
         return 0;
+    if (!kids_song_same())
+        return kids_new_undo();
     kids_over_back();
     return 1;
 }

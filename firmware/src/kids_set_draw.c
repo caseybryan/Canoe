@@ -214,19 +214,23 @@ static void kw_keys(const uint16_t *c)
         }
     kd_end(0, KP_KEYS_Y);
 }
-/* STOP AND GO: a column a part, its picture, the 16 steps of its loop that go by (stopped too: it keeps the time) and what
+/* SURPRISE ME looks the same: a frame round who LFO is for, and which surprise each part plays.
+ * STOP AND GO: a column a part, its picture, the 16 steps of its loop that go by (stopped too: it keeps the time) and what
  * it does; under them the FM-1's keys, each four in the colour of the part they stop and start */
 #define KP_Y 28
 #define KP_H 128
 static void kw_parts_draw(void)
 {
     static const khint_t H[3] = {{KC_OCTDN, "BACK"}, {KC_GLO, "VERSE"}, {KC_OCTUP, "ALL"}};
-    uint32_t i, j, keys = 1u;
+    static const khint_t N[3] = {{KC_OCTDN, "BACK"}, {KC_LFO, "ANOTHER"}, {KC_OCTUP, "KEEP"}};
+    uint32_t i, j, keys = 1u, sup = kw.open == KW_NEW;
     for (i = 0; i < 4u; i++) {
         uint32_t c = kids_nth(i), role = kd_role(c), some = !kids_loop_empty(c), on = some && kids_part_on(c);
+        uint32_t num = sup && kn.sig[c] == kn_sig(c) ? kn.n[c] : 0u;
+        char b[8] = "NEW ";
         const track_t *t = &trk[c];
         const step_t *s = seq_steps(t);
-        uint32_t wait = some && song.playing && (((kp.want ^ kp.out) >> c) & 1u), lit = on && midi_lit(c);
+        uint32_t wait = sup ? kn.all || c == song.sel : some && song.playing && (((kp.want ^ kp.out) >> c) & 1u), lit = on && midi_lit(c);
         uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), pg = song.playing ? t->seq_idx / 16u * 16u : 0u;
         uint32_t ph = song.playing && some ? t->seq_idx % 16u : 16u;
         uint16_t col = on ? KR_COL[role] : T_MID, bg;
@@ -234,8 +238,9 @@ static void kw_parts_draw(void)
             pg = 0;
         keys = keys * 64u + role * 4u + some * 2u + on;
         if (!kw_new(i, (1u + role + some * 4u + on * 8u + wait * 16u + lit * 32u + song.playing * 64u + ph * 128u) * 31u +
-                           steps_hash(t) * 7919u + pg * 104729u + len * 1299709u))
+                           steps_hash(t) * 7919u + pg * 104729u + len * 1299709u + (num + sup * 128u) * 15485863u))
             continue;
+        fmt_int(b + 4, (int32_t)num);
         kd_begin(CARD_W, KP_H);
         bg = on ? ux_mix(T_BG, col, 22) : T_SURF;
         cv_rrect(0, 0, CARD_W, KP_H, 8, wait ? T_TEXT : on ? col : T_SURF, T_BG);
@@ -248,7 +253,7 @@ static void kw_parts_draw(void)
             int hit = pg + j < len && step_on(&s[pg + j]);
             cv_rrect(8 + (int32_t)(j & 3u) * 11, 66 + (int32_t)(j >> 2) * 11, 8, 8, 2, j == ph ? T_TEXT : hit ? col : T_RAISE, bg);
         }
-        cv_text_in(0, 112, CARD_W, &AF_S, !some ? "EMPTY" : !on ? "STOPPED" : song.playing ? "PLAYING" : "READY",
+        cv_text_in(0, 112, CARD_W, &AF_S, num ? b : !some ? "EMPTY" : !on ? "STOPPED" : sup ? "YOURS" : song.playing ? "PLAYING" : "READY",
                    on ? T_TEXT : T_MID, bg);
         kd_end((uint32_t)CARD_X(i), KP_Y);
     }
@@ -260,7 +265,7 @@ static void kw_parts_draw(void)
         }
         kw_keys(col);
     }
-    kw_foot(H, 3);
+    kw_foot(sup ? N : H, 3);
 }
 /* VERSE AND CHORUS: a card each, with its four loops small (16 steps of each); the one that plays is framed and bright */
 static void kw_verse_draw(void)
@@ -355,7 +360,7 @@ static void kids_set_draw(void)
         kw_speed_draw();
     else if (kw.open == KW_NOTES)
         kw_notes_draw();
-    else if (kw.open == KW_PARTS)
+    else if (kw.open == KW_PARTS || kw.open == KW_NEW)
         kw_parts_draw();
     else if (kw.open == KW_VERSE)
         kw_verse_draw();
