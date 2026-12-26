@@ -385,9 +385,9 @@ static void kids_over_draw(void)
         if (st != KO_HOLD) {
             static const khint_t Q[3] = {{KC_OCTUP, "YES, START OVER"}, {KC_OCTDN, "NO, KEEP MY SONG"},
                                          {KC_PLAY, "GET OLD SONG BACK"}};
-            static const khint_t N[2] = {{KC_OCTDN, "GET OLD SONG BACK"}, {KC_OCTUP, "GO"}};
+            static const khint_t N[3] = {{KC_OCTDN, "GET OLD SONG BACK"}, {KC_OCTUP, "GO"}, {KC_LFO, "SURPRISE ME"}};
             const khint_t *h = st == KO_NEW ? N : Q;
-            uint32_t n = st == KO_NEW ? 2u : kids_song_kept() ? 3u : 2u, j;
+            uint32_t n = st == KO_NEW ? 3u : kids_song_kept() ? 3u : 2u, j;
             kd_begin(240, KO_LOW_H);
             for (j = 0; j < n; j++)
                 cv_key_hint(46, 4 + (int32_t)j * 23, h[j].key, h[j].act, 1, T_BG);

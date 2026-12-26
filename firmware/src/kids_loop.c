@@ -157,23 +157,28 @@ static void kids_loop_go(void)
     ui.msg_t = 0;
     ui.force = 1;
 }
-/* REC held on: the track's old loop goes, the count goes on (stopping, or OCT- after the take, brings it back) */
-static void kids_loop_fresh(void)
+/* track i's loop goes, with its automation; the other part's (kids_verse.c) stays */
+static void kids_loop_wipe(uint32_t i)
 {
-    track_t *t = &trk[kl.trk];
-    if (kids_loop_empty(kl.trk))
-        return;
-    if (kv_own(kl.trk)) {                              /* (the other part's stays) */
-        uint32_t i, f = motion_guard();
+    track_t *t = &trk[i];
+    if (kv_own(i)) {
+        uint32_t j, f = motion_guard();
         motion_restore(t);
-        kv_motion(kl.trk, KV_SWAP);
-        kv_motion(kl.trk, KV_DROP);
-        kv_motion(kl.trk, KV_SWAP);
-        for (i = 0; i < KV_HALF; i++)
-            step_clear(&t->step[i]);
+        kv_motion(i, KV_SWAP);
+        kv_motion(i, KV_DROP);
+        kv_motion(i, KV_SWAP);
+        for (j = 0; j < KV_HALF; j++)
+            step_clear(&t->step[j]);
         motion_unguard(f);
     } else
         track_defaults_steps(t);
+}
+/* REC held on: the track's old loop goes, the count goes on (stopping, or OCT- after the take, brings it back) */
+static void kids_loop_fresh(void)
+{
+    if (kids_loop_empty(kl.trk))
+        return;
+    kids_loop_wipe(kl.trk);
     klu.fresh = 1;
     ui_message("NEW LOOP");
 }

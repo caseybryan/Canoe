@@ -453,7 +453,7 @@ static void ui_leds(void)
     if (kids_snd_on())
         led_put(nl, panel.btn[B_EDIT], 1);
     if (kids_parts_on())
-        led_put(nl, panel.btn[B_GLO], 1);
+        led_put(nl, panel.btn[kw.open == KW_NEW ? B_LFO : B_GLO], 1);
     if (ko.st == KO_HOLD) {                             /* .. the two being held for a start over */
         led_put(nb, panel.btn[B_HOME], 1);
         led_put(nb, panel.btn[B_SAVE], 1);
@@ -1489,6 +1489,8 @@ static int page_tap(uint32_t b)
         return 1;
 #endif
 #if CANOE_KIDS
+    if (b == B_LFO && kids_new_tap())                    /* Canoe: there too, SURPRISE ME */
+        return 1;
     if (b == B_GLO && kids_parts_tap())                  /* Canoe: on the band screen and the drum grid, STOP AND GO */
         return 1;
 #endif

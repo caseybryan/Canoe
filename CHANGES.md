@@ -4,6 +4,18 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
 
 ## Unreleased
 
+- **SURPRISE ME: the FM-1 makes something up.** Press LFO on the band screen or the drum grid. If the song is empty, a whole
+  band starts playing. If you have loops already, the track on the keys gets a new one: a beat, a bass, chords or a tune.
+  Press LFO again for another.
+- **Go back as far as you like.** OCT- brings the one before, and the one before that, all the way to your own loop. OCT+
+  keeps what you hear. You can still get your own loop back later: press LFO and then OCT-, or hold SAVE on the band screen.
+- **Pick who gets a surprise.** The keys under DRUMS, BASS, CHORDS and TUNE give that part a new loop. KNOB 1 to 4 do it too:
+  right is another, left goes back. Turn SELECT all the way right to surprise everybody.
+- **It fits what you made.** A new tune follows your bass or your chords, and stays in the notes picked in NOTES. With a
+  chorus, only the part you are in changes.
+- **For grown-ups:** the beats and tunes are made on the FM-1 from small tables of rhythms and chords, and are plain loops
+  when kept. Felucca's LFO page is EDIT on this screen, or LFO on any other page. LFO held works as before. Your own loop is
+  remembered while the FM-1 is on, until something else changes that track.
 - **VERSE and CHORUS: a song with two parts.** Press GLO twice on the band screen or the drum grid. The left half of the keys
   is the VERSE and the right half is the CHORUS. The first press on the right makes the chorus as a copy of the verse. Then
   change it: play new loops, change the drums, or stop some of the band there. The verse stays as it was.
@@ -95,5 +107,5 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
 - **Plainer drum names.** The hi-hats are called HAT and OPEN instead of HATCL and HATOP.
 
 (Code: `firmware/src/kids.c`, `firmware/src/kids_draw.c`, `kids_loop.c`, `kids_seq.c`, `kids_over.c`, `kids_keep.c`,
-`kids_snd.c` and a few small hooks; the pictures come from
+`kids_snd.c`, `kids_new.c` and a few small hooks; the pictures come from
 `tools/gen_kids_art.py`. Build with `CANOE_KIDS=0` for stock Felucca.)

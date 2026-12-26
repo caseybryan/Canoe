@@ -53,6 +53,7 @@ static void kids_snd_come(uint32_t k);
 #endif
 #if CANOE_KIDS
 static void kids_song_first(void);                     /* kids_keep.c */
+static int kids_song_empty(void);
 #endif
 static __attribute__((unused)) void kids_boot(void)
 {
@@ -66,6 +67,8 @@ static __attribute__((unused)) void kids_boot(void)
     if (ui.msg_t && str_eq(ui.msg, "RESTORED"))
         ui_message("YOUR SONG IS BACK");
     (void)kids_drums_open();
+    if (kids_song_empty())
+        ui_message("[LFO] SURPRISE ME");           /* (kids_new.c) */
 #endif
 }
 
@@ -186,5 +189,6 @@ static int kids_snd_on(void) { return 0; }
 static void kids_snd_close(int keep) { (void)keep; }
 #endif
 #include "kids_over.c"           /* HOME + SAVE held: start over, and the old song back */
+#include "kids_new.c"            /* LFO: SURPRISE ME, a new beat or tune */
 #include "kids_set.c"            /* the tiles' screens: SAVE, MY SONGS, SPEED, NOTES, LOUDNESS; and GLO: STOP AND GO */
 #endif
