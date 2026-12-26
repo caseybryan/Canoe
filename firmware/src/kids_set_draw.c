@@ -267,6 +267,45 @@ static void kw_parts_draw(void)
     }
     kw_foot(sup ? N : H, 3);
 }
+/* BEAT FILL: a card each four keys, a bar over each key, higher the wilder; the one held is bright, and named */
+static void kw_fill_draw(void)
+{
+    static const khint_t H[3] = {{KC_OCTDN, "BACK"}, {KC_KEYS, "HOLD"}, {0, 0}};
+    static const char *const NAME[4] = {"ROLL", "SMASH", "STUTTER", "ALONE"};
+    static const char *const SAY[3][5] = {{"SLOW", "QUICK", "FAST", "CRAZY", "FASTER"}, {"TOMS", "ROCK", "CLAPS", "WILD"},
+                                          {"SLOW", "QUICK", "FAST", "REWIND"}};
+    static const uint16_t COL[4] = {K_ORANGE, K_RED, K_GREEN, K_BLUE};
+    uint32_t i, j, drums = kids_drum_track() < NTRK, roles = 0;
+    for (j = 0; j < 4u; j++)
+        roles = roles * 4u + kd_role(kids_nth(j));
+    for (i = 0; i < 4u; i++) {
+        uint32_t key = kfu.key[i], ok = i > 1u || drums;
+        uint16_t col = ok ? COL[i] : T_MID, bg;
+        if (!kw_new(i, 1u + key + ok * 8u + roles * 16u))
+            continue;
+        kd_begin(CARD_W, KP_H);
+        bg = key ? ux_mix(T_BG, col, 45) : ux_mix(T_BG, col, 22);
+        cv_rrect(0, 0, CARD_W, KP_H, 8, key ? T_TEXT : col, T_BG);
+        cv_rrect(2, 2, CARD_W - 4, KP_H - 4, 6, bg, key ? T_TEXT : col);
+        if (i)
+            kd_art((CARD_W - KA_TILE_PX) / 2, 7, KA_TILE_PX, i == 1u ? KA_SONG[2] : i == 2u ? KA_TILE[KT_SPEED] : KA_SONG[7],
+                   key ? T_TEXT : col, bg);
+        else
+            kd_art((CARD_W - KA_TRK_L_PX) / 2, 12, KA_TRK_L_PX, KA_TRK_L[KR_DRUMS], key ? T_TEXT : col, bg);
+        cv_text_in(0, 48, CARD_W, &AF_S, NAME[i], T_TEXT, bg);
+        for (j = 0; j < 4u; j++) {
+            int32_t h = i == 1u || i == 3u ? 22 : 10 + 8 * (int32_t)j;
+            uint16_t c = i == 3u ? KR_COL[(roles >> (6u - 2u * j)) & 3u] : col;
+            cv_rrect(5 + (int32_t)j * 12, 104 - h, 10, h, 3, key == j + 1u || key == KF_BUILD ? T_TEXT : c, bg);
+        }
+        cv_text_in(0, 110, CARD_W, &AF_S, !key ? "HOLD" : i == 3u ? KR_NAME[(roles >> (8u - 2u * key)) & 3u] : SAY[i][key - 1u],
+                   key ? T_TEXT : T_MID, bg);
+        kd_end((uint32_t)CARD_X(i), KP_Y);
+    }
+    if (ui.force)
+        kw_keys(COL);
+    kw_foot(H, 2);
+}
 /* VERSE AND CHORUS: a card each, with its four loops small (16 steps of each); the one that plays is framed and bright */
 static void kw_verse_draw(void)
 {
@@ -362,6 +401,8 @@ static void kids_set_draw(void)
         kw_notes_draw();
     else if (kw.open == KW_PARTS || kw.open == KW_NEW)
         kw_parts_draw();
+    else if (kw.open == KW_FILL)
+        kw_fill_draw();
     else if (kw.open == KW_VERSE)
         kw_verse_draw();
     else

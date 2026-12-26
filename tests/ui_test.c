@@ -10856,6 +10856,108 @@ static int test_kids_new(void)
     return bad;
 }
 
+/* Canoe: BEAT FILL (kids_fill.c): ARP held a drum roll, tapped the screen, whose keys each hold a fill */
+static const uint8_t KF_WK[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+static uint32_t kf_hits(uint32_t steps)                /* the fill's hits in so many 1/16s, from the next one's start */
+{
+    uint32_t n = 0, s = clk_step, sub;
+    while (clk_step == s) events_block(CTL);
+    n = kf.sub; s = clk_step;
+    while (steps) {
+        sub = kf.sub; events_block(CTL);
+        if (clk_step != s) { s = clk_step; sub = 0; if (!--steps) break; }
+        n += kf.sub != sub;
+    }
+    return n;
+}
+static int test_kids_fill(void)
+{
+    static uint16_t was[240 * 240];
+    int bad = 0, ok;
+    uint32_t i, r, sig, a, b, lit, d;
+    fm6_init(); kl_on(0); kids_verse_none(); memset(&kfu, 0, sizeof kfu); song.g[G_BPM] = 120; kv_song(); go_home();
+    d = kids_drum_track(); sig = autosave_sig();
+    kl_tap(B_PLAY); kl_run(20);
+    btn_down(B_ARP); kl_run(5);
+    ok = !kf.want; kl_run(20);
+    ok &= kf.want == KF_BUILD && kf.on == KF_BUILD && !kids_set_on() && kids_band() && msg_is("DRUM ROLL");
+    bad += check("kids fill: ARP held on the band: a roll, and the band stays up", ok);
+    for (ok = 1, i = 0; i < 100u; i++) { kl_run(1); ok &= !trk[d].seq_n; }
+    bad += check("kids fill: under it the drums' own loop is silent", ok);
+    bad += check("kids fill: it has got faster, three to a 1/16", kf_hits(4) == 12u);
+    btn_up(B_ARP); kl_run(20);
+    ok = !kf.want && !kf.on && !kf.hits && ui.home && !kids_set_on() && kp_plays(d, 20);
+    for (i = 0; i < 4u; i++) ok &= trk[i].seq_idx % 16u == clk_step && trk[i].seq_pos == clk_pos;
+    bad += check("kids fill: let go: the beat, in its own place, sample for sample", ok && autosave_sig() == sig);
+    kl_tap(B_ARP); kl_run(2);
+    lit = kids_parts_leds(&a, &b);
+    bad += check("kids fill: ARP tapped: the screen, no roll, every key glows", kw.open == KW_FILL && !kf.want && !lit && b == (1u << 27) - 1u && song.grid == 2u);
+    for (ok = 1, i = 0; i < 4u; i++) {
+        static const uint8_t N[4] = {4, 4, 8, 12};
+        key_down(KF_WK[i]); kl_run(12); ok &= kf.on == i + 1u && kf_hits(4) == N[i];
+        lit = kids_parts_leds(&a, &b); ok &= ((lit >> KF_WK[i]) & 1u) && !(lit & b) && !((lit >> 26) & 1u);
+        key_up(KF_WK[i]); kl_run(20); ok &= !kf.on;
+    }
+    bad += check("kids fill: ROLL's four keys, each faster, its key lit", ok);
+    for (ok = 1, i = 4; i < 8u; i++) { key_down(KF_WK[i]); kl_run(12); ok &= kf.on == i + 2u && kf_hits(16) == 16u; key_up(KF_WK[i]); kl_run(20); ok &= !kf.on; }
+    bad += check("kids fill: SMASH's four", ok);
+    for (ok = 1, i = 8; i < 12u; i++) { key_down(KF_WK[i]); kl_run(2); ok &= perf_kids == PF_BIT(i - 8u) && !kf.want; key_up(KF_WK[i]); kl_run(20); ok &= !perf_kids; }
+    song.g[G_BPM] = 60; key_down(KF_WK[8]); kl_run(2); ok &= perf_kids == PF_BIT(PF_R16); key_up(KF_WK[8]); kl_run(40); song.g[G_BPM] = 120;
+    bad += check("kids fill: STUTTER's four are the REPEATs and REVERSE; too slow a song: the shorter one", ok && !perf_kids);
+    for (ok = 1, i = 0; i < 4u; i++) { key_down(KF_WK[12u + i]); kl_run(2); ok &= perf_kids == (PF_MUTE & ~(PF_BIT(PF_M1) << kids_nth(i))); key_up(KF_WK[12u + i]); kl_run(20); }
+    bad += check("kids fill: ALONE: the others silent, the band's order", ok && !perf_kids);
+    key_down(KF_WK[2]); key_down(KF_WK[9]); key_down(KF_WK[12]); kl_run(12);
+    ok = kf.on == 3u && (perf_kids & PF_BIT(PF_R16)) && (perf_kids & PF_MUTE); key_up(KF_WK[2]); kl_run(20); ok &= !kf.on && perf_kids; key_up(KF_WK[9]); key_up(KF_WK[12]); kl_run(20);
+    bad += check("kids fill: keys of different cards go together, each let go alone", ok && !perf_kids);
+    kl_note(KF_WK[1], 1); ok = kf.want == 2u; for (r = 0, i = 0; i < 20u; i++) { kl_run(1); r |= kf.on; }
+    bad += check("kids fill: a quick tap is heard, then over", ok && r == 2u && !kf.want);
+    key_down(KF_WK[1]); kl_run(12); kl_tap(B_PLAY); kl_run(2); ok = !song.playing && !kf.on && !kf.hits; kl_run(30); ok &= !song.playing; key_up(KF_WK[1]); kl_run(30);
+    bad += check("kids fill: PLAY stops the band, the held key does not start it again", ok);
+    kl_note(KF_WK[4], 2); kl_run(60);
+    bad += check("kids fill: stopped, a key starts the band, and it plays on", song.playing && !kf.want && autosave_sig() == sig);
+    key_down(KF_WK[3]); key_down(KF_WK[12]); kl_run(5); kl_tap(B_HOME); kl_run(40); ok = !kids_set_on() && !kf.want && !perf_kids; key_up(KF_WK[3]); key_up(KF_WK[12]); kl_run(2);
+    bad += check("kids fill: HOME with a key held: the fill ends", ok);
+    kl_tap(B_ARP); kl_tap(B_EDIT); kl_run(30); ok = !ui.home && cur_page()->fam == FAM_ARP; btn_down(B_ARP); kl_run(30); ok &= !kf.want; btn_up(B_ARP); kl_run(3);
+    bad += check("kids fill: EDIT there: Felucca's ARP page, where ARP is Felucca's", ok && !kids_set_on());
+    kids_drums_open(); btn_down(B_ARP); kl_run(20); ok = kf.on == KF_BUILD && grid_on(); btn_up(B_ARP); kl_run(20);
+    bad += check("kids fill: ARP held on the drum grid: a roll, the grid stays up", ok && grid_on() && !kf.on);
+    go_home(); kl_tap(B_GLO); kl_tap(B_GLO); kv_jump(1); btn_down(B_ARP); kl_run(20);
+    ok = kw.open == KW_VERSE && kf.on == KF_BUILD; kv_land(); ok &= kv.cur == 1u; kl_run(2); ok &= kf.on == KF_BUILD; btn_up(B_ARP); kl_run(20);
+    for (i = 0; i < 4u; i++) ok &= trk[i].seq_idx % 16u == clk_step && trk[i].seq_pos == clk_pos;
+    bad += check("kids fill: a roll into the chorus, on the bar", ok && kw.open == KW_VERSE && !kf.on);
+    trk[d].p[P_MUTE] = 1; btn_down(B_ARP); kl_run(20); ok = msg_is("THE DRUMS ARE QUIET"); btn_up(B_ARP); kl_run(20); trk[d].p[P_MUTE] = 0;
+    set_engine_of(&trk[d], 0); trk[d].engine = trk[d].eng_req; kl_run(3); btn_down(B_ARP); kl_run(20); ok &= msg_is("NO DRUMS IN THIS SONG") && !kf.want; btn_up(B_ARP); kl_run(20);
+    bad += check("kids fill: no drums, or quiet ones: it says so", ok);
+    kl_tap(B_PLAY); project_new(); kids_parts_all(); kl_on(0); kl_run(2); ok = kids_song_empty() && !song.playing;
+    btn_down(B_ARP); kl_run(30); ok &= song.playing && kf.on == KF_BUILD; btn_up(B_ARP); kl_run(30);
+    bad += check("kids fill: an empty song: the roll, then it stops again", ok && !song.playing);
+    /* anything at any time: nothing changes the song, nothing hangs, the screen is a full redraw's */
+    kl_on(0); kv_song(); go_home(); sig = autosave_sig();
+    for (ok = 1, i = 0; i < 4000u && ok; i++) {
+        static const uint8_t B[8] = {B_PLAY, B_OCTDN, B_GLO, B_HOME, B_ARP, B_ARP, B_SEQ, B_OCTUP};
+        r = kids_rand() % 30u;
+        if (kw.open == KW_VERSE || kw.open == KW_PARTS) { if (r < 8u && B[r] != B_ARP) kl_tap(B_HOME); }   /* (their keys change the song) */
+        if (kw.open == KW_VERSE || kw.open == KW_PARTS) { if (r % 2u) { btn_down(B_ARP); kl_run(15); } }
+        else if (r < 8u) kl_tap(B[r]);
+        else if (r < 20u && kw.open == KW_FILL) { a = kids_rand() % 27u; if ((fm1_in.notes >> a) & 1u) key_up(a); else key_down(a); }
+        else if (r < 23u) { if ((fm1_in.buttons >> panel.btn[B_ARP]) & 1u) btn_up(B_ARP); else btn_down(B_ARP); }
+        kl_run(kids_rand() % 20u + 1u);
+        if (ui.menu) menu_close();
+        if (!kids_set_on()) { for (a = 0; a < 27u; a++) key_up(a); btn_up(B_ARP); kl_run(1); if (!kids_set_on()) { go_home(); if (kids_rand() % 2u) kl_tap(B_ARP); } }
+        if (autosave_sig() != sig) { ok = 0; printf("ui:   the song changed, press %u r %u\n", (unsigned)i, (unsigned)r); }
+        if (i % 4u == 0u && (kids_parts_on() || kids_band()) && !ui.layer) {
+            ui.msg_t = ui.hot_t = ui.bpm_t = 0; ui.msg2[0] = 0; ui_draw(); memcpy(was, host_screen, sizeof was); ui.force = 1; ui_draw();
+            if (memcmp(was, host_screen, sizeof was)) { ok = 0; printf("ui:   drawn differently, press %u r %u open %u\n", (unsigned)i, (unsigned)r, kw.open); }
+        }
+    }
+    for (a = 0; a < 27u; a++) key_up(a); btn_up(B_ARP); kl_run(60);
+    bad += check("kids fill: 4000 random presses, all let go: no fill is left", ok && !kf.want && !kf.on && !perf_kids);
+    fm1_in.buttons = 0; if (song.playing || seq_counting()) { transport_req = 2; kl_run(4); }
+    project_new(); kids_parts_all(); memset(&kl, 0, sizeof kl); memset(&klu, 0, sizeof klu); memset(&kfu, 0, sizeof kfu);
+    ui_power_on(); kids_ui = 0;
+    return bad;
+}
+
 /* Canoe: HOME + SAVE held, START OVER?, ALL NEW, and the old song back (kids_over.c, kids_keep.c) */
 static void ko_hold(uint32_t first, uint32_t second, uint32_t ms)   /* the two, one after the other, then let go */
 {
@@ -11155,6 +11257,7 @@ int main(void)
     bad += test_kids_parts();
     bad += test_kids_verse();
     bad += test_kids_new();
+    bad += test_kids_fill();
     bad += test_kids_over();
 #if FELUCCA_SLICE
     bad += test_kids_sounds();

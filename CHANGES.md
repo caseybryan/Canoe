@@ -4,6 +4,15 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
 
 ## Unreleased
 
+- **BEAT FILL: go wild while you hold a button.** Hold ARP on the band screen or the drum grid for a drum roll that gets faster
+  and louder. Let go, and the beat is back exactly where it would have been. It works on the STOP AND GO, VERSE AND CHORUS and
+  SURPRISE ME screens too, so you can roll into the chorus.
+- **Sixteen fills on the keys.** Tap ARP to see four cards, with four keys under each. ROLL is a drum roll, SLOW to CRAZY. SMASH is a
+  fill on all the drums. STUTTER repeats the last bit of the whole band, or plays it backwards. ALONE leaves one part playing.
+  Hold keys from different cards to mix them.
+- **It never changes your song.** Nothing is recorded. If the music is stopped, a fill starts it.
+- **For grown-ups:** Felucca's ARP page is EDIT on this screen, or ARP on any other page. STUTTER and ALONE use Felucca's FX
+  layer effects. A slow STUTTER below 81 BPM plays the QUICK one, because the longer one does not fit in memory.
 - **SURPRISE ME: the FM-1 makes something up.** Press LFO on the band screen or the drum grid. If the song is empty, a whole
   band starts playing. If you have loops already, the track on the keys gets a new one: a beat, a bass, chords or a tune.
   Press LFO again for another.

@@ -29,13 +29,73 @@ static struct {
 static struct {
     volatile uint8_t want, out;
 } kp;
-/* seq_play: step idx of track t is about to play. 1: its part is stopped */
+/* BEAT FILL (kids_fill.c): a drum roll or a drum fill over the band while a key is held. It is played on the bar's own 1/16s
+ * (click_tick), straight on the drums' sound, and the drums' loop goes on silent under it, as a stopped part's: let go, and
+ * the beat is where it would have been. Nothing is recorded, no step changes */
+enum { KF_BUILD = 5, KF_SMASH = 5 };                   /* want: 1..4 a roll, 5 one that gets faster; 6..9 the four fills */
+static struct {
+    volatile uint8_t want;                             /* main: the one asked for, 0 none */
+    volatile uint8_t trk;                              /* main: the drums' track (changed while want is 0) */
+    uint8_t on, step, sub, hits;                       /* the ISR: the one playing; the bar's 1/16 seen (0xFF: from the
+                                                        * top); hits played in it; the lanes that sound, a bit each */
+    uint8_t n;                                         /* 1/16s since it began */
+} kf;
+static const uint8_t KF_LANE[4] = {DV_KICK, DV_SNARE, DV_TOM, DV_CLAP};
+static const uint16_t KF_FILL[4][4] = {                /* a bar each, bit s: step s. TOMS ROCK CLAPS WILD */
+    {0x1111, 0x8000, 0xFD6D, 0x0000}, {0x0505, 0x1010, 0x0000, 0x1010},
+    {0x1111, 0x0000, 0x0000, 0xF549}, {0x5151, 0x3333, 0xCCCC, 0x8080}};
+static __attribute__((noinline)) void kids_fill_hit(uint32_t hits, uint32_t vel)   /* 0: the last ones let go */
+{
+    track_t *t = &trk[kf.trk];
+    uint32_t i;
+    for (i = 0; i < 4u; i++)
+        if ((kf.hits >> i) & 1u)
+            trk_note_off(t, DRUM_LANE_NOTE[KF_LANE[i]]);
+    for (i = 0; i < 4u; i++)
+        if ((hits >> i) & 1u)
+            trk_note_on(t, DRUM_LANE_NOTE[KF_LANE[i]], vel);
+    kf.hits = (uint8_t)hits;
+}
+/* click_tick, each block while the transport runs: p samples a 1/16 */
+static __attribute__((noinline)) void kids_fill_tick(uint32_t p)
+{
+    uint32_t w = kf.want, i, now, r, hits = 0, vel;
+    if (kf.step != clk_step) {                         /* a 1/16 starts: so does a fill, or it changes */
+        kf.step = (uint8_t)clk_step;
+        kf.sub = 0;
+        kf.n = (uint8_t)(w != kf.on ? 0u : kf.n < 255u ? kf.n + 1u : 255u);
+        kf.on = (uint8_t)w;
+    }
+    if (!w)
+        kf.on = 0;
+    if (!kf.on) {
+        if (kf.hits)
+            kids_fill_hit(0, 0);
+        return;
+    }
+    r = kf.on > KF_SMASH ? 1u : kf.on == KF_BUILD ? (kf.n < 4u ? 1u : kf.n < 8u ? 2u : 3u) : kf.on < 3u ? 1u : kf.on - 1u;
+    now = clk_pos * r / p;                             /* r hits in the 1/16 */
+    if (now < kf.sub)
+        return;
+    kf.sub = (uint8_t)(now + 1u);
+    if (kf.on > KF_SMASH) {
+        for (i = 0; i < 4u; i++)
+            hits |= ((KF_FILL[kf.on - KF_SMASH - 1u][i] >> clk_step) & 1u) << i;
+        vel = clk_step & 3u ? 104 : 124;
+    } else {                                           /* the snare, louder and louder */
+        hits = kf.on == 1u && (clk_step & 1u) ? 0u : 2u;
+        vel = 72u + (kf.n < 16u ? 3u * kf.n : 48u) - (now ? 10u : 0u);
+    }
+    if (hits)
+        kids_fill_hit(hits, vel);
+}
+/* seq_play: step idx of track t is about to play. 1: its part is stopped, or a fill plays the drums */
 static __attribute__((noinline)) int kids_part_out(const track_t *t, uint32_t idx)
 {
     uint8_t b = (uint8_t)(1u << trk_index(t));
     if (((kp.want ^ kp.out) & b) && (t->p[P_SDIV] != 2 || !(idx & 3u)))
         kp.out ^= b;                                   /* (steps that are no 1/16: on the next one) */
-    return (kp.out & b) != 0;
+    return (kp.out & b) || (kf.want && kf.trk == trk_index(t));
 }
 static __attribute__((unused)) void kids_parts_all(void) { kp.want = kp.out = 0; }   /* another song (project.c) */
 /* PLAY: when every part with a loop is stopped they all come in, so PLAY is never silent */
@@ -73,6 +133,7 @@ static void kids_started(void)
     if (!chain.running)
         chain.carry = 0;
     kl.bar = ~0u;                                      /* (the first beat makes it 0) */
+    kf.step = 0xFF;
     if (kl.st == KL_COUNT && (song.rec & KL_BIT))
         kids_rec_begin(0);
 }
@@ -80,6 +141,8 @@ static void kids_verse_stopped(void);                  /* kids_verse.c */
 static void kids_stopped(void)
 {
     kids_verse_stopped();
+    kids_fill_hit(0, 0);
+    kf.on = 0;
     kp.out = kp.want;
     if (kl.st == KL_OFF || kl.st == KL_DONE)
         return;
