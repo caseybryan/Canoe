@@ -653,6 +653,7 @@ else
     run "browser emulator, Canoe: SURPRISE ME, one press is heard, another differs, OCT- goes back" node web/emu/new_test.mjs
     run "browser emulator, Canoe: BEAT FILL, each one is heard, let go the song is in its place" node web/emu/fill_test.mjs
     run "browser emulator, Canoe: COPY ME, played by what it lights: longer tunes, three wrong ones end it" node web/emu/copy_test.mjs
+    run "browser emulator, Canoe: SILLY VOICES, an octave up or down, each heard, a loop takes them, OCT- goes back" node web/emu/silly_test.mjs
 fi
 
 echo "== summary: $npass passed"

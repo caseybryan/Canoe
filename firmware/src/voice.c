@@ -683,6 +683,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
     bend16 = bend >= 0 ? bend / 16 : -((-bend + 15) / 16);
     bend_fine = (bend - bend16 * 16) * 2367 / 2560;
     uint32_t nr = 0, fade = t->xf_on && t->xf;
+    tune += silly_pitch(t);                             /* Canoe: TINY, GIANT, UNDERWATER (kids_silly.c) */
     int16_t pe_new[8];
     for (i = 0; i < n; i++)
         out[i] = 0;

@@ -25,7 +25,7 @@ SIZE_FILES = ["ui.c", "favorites.c", "menu_items.c", "icons.c", "ui_graph.c", "u
               "ui_layer.c", "ui_name.c", "ui_slice.c", "ui_events.c", "main.c", "../bsp/chip/libc.c", "storage_hw.c", "engines.c", "fm4_convert.c",
               "kids.c", "kids_seq.c", "kids_draw.c", "kids_loop.c", "kids_keep.c", "kids_snd.c", "kids_over.c",
               "kids_set.c", "kids_set_draw.c", "kids_words.c",
-              "kids_verse.c", "kids_new.c", "kids_fill.c", "kids_copy.c"]   # Canoe: the kids layer
+              "kids_verse.c", "kids_new.c", "kids_fill.c", "kids_copy.c", "kids_silly.c"]   # Canoe: the kids layer
 ISR_ROOTS = ("fm1_alnk0_irq", "fm1_timer5_irq")      # bsp/chip/fm1_isr.S: the audio ISR, the key / LED scan (+ USB poll)
 DEF = re.compile(r"^(?:static|void|int|uint\w*|int\w*|const)\b[^;=(]*?\b([A-Za-z_]\w*)\s*\(", re.M)
 IR_DEF = re.compile(r"^(define [^\n]*?@\"?([\w.]+)\"?\([^\n]*\)(?: unnamed_addr| local_unnamed_addr)?)( #\d+[^\n]*\{)$",

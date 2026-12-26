@@ -11066,6 +11066,99 @@ static int test_kids_copy(void)
     return bad;
 }
 
+/* Canoe: SILLY VOICES (kids_silly.c, kids_set.c KW_SILLY): a part's sound tiny, giant, a robot, under water */
+static int32_t ky_note(uint32_t c, uint32_t v, int32_t *o, uint32_t blocks)   /* a note of part c with voice v, from rest */
+{
+    uint32_t i, k;
+    int32_t pk = 0;
+    static int32_t b[2 * CTL];
+    trk[c].p[P_ED_FX] = (int16_t)v;
+    for (i = 0; i < 4000u; i++) { memset(b, 0, sizeof b); mix_block(b, CTL); }
+    trk_note_on(&trk[c], drum_track(&trk[c]) ? 38 : 60, 100);
+    for (i = 0; i < blocks; i++) {
+        memset(b, 0, sizeof b); mix_block(b, CTL);
+        for (k = 0; k < CTL; k++) { if (o) o[i * CTL + k] = b[2 * k]; if (abs(b[2 * k]) > pk) pk = abs(b[2 * k]); }
+    }
+    trk_note_off(&trk[c], drum_track(&trk[c]) ? 38 : 60);
+    return pk;
+}
+static uint32_t ky_ups(const int32_t *o, uint32_t n)   /* upward crossings of zero, past a little noise */
+{
+    uint32_t i, c = 0; int lo = 0;
+    for (i = 0; i < n; i++) { if (o[i] < -300) lo = 1; else if (o[i] > 300 && lo) { c++; lo = 0; } }
+    return c;
+}
+static int test_kids_silly(void)
+{
+    static uint16_t was[240 * 240];
+    static int32_t a[800 * CTL], b[800 * CTL];
+    int bad = 0, ok;
+    uint32_t i, j, r, sig, d, n0, n1, n2;
+    fm6_init(); kl_on(0); kids_verse_none(); kv_song(); go_home(); track_select(2); d = kids_drum_track();
+    kl_tap(B_FX); kl_run(2);
+    bad += check("kids silly: FX on the band: the screen, NORMAL, and the keys still play", kw.open == KW_SILLY && !song.grid && !silly_of(TSEL));
+    key_down(5); kl_run(2); ok = kc_sounds(2) == kb_map(&trk[2], 5); key_up(5); kl_run(3);
+    for (i = 1; i < SV_N; i++) { turn(EN_K1, 1); kl_run(1); ok &= trk[2].p[P_ED_FX] == (int16_t)i; }
+    turn(EN_K1, 3); kl_run(1); ok &= trk[2].p[P_ED_FX] == SV_N - 1; kl_tap(B_FX); ok &= !trk[2].p[P_ED_FX] && kw.open == KW_SILLY && !ui.layer; kl_tap(B_FX); ok &= trk[2].p[P_ED_FX] == SV_TINY;
+    bad += check("kids silly: KNOB 1 goes through them and stops at the ends, FX goes round", ok);
+    turn(EN_SELECT, -3); kl_run(1); ok = song.sel == d; turn(EN_K1, 2); kl_run(1); ok &= trk[d].p[P_ED_FX] == SV_GIANT && trk[2].p[P_ED_FX] == SV_TINY;
+    bad += check("kids silly: SELECT another part, each has its own voice", ok);
+    kl_tap(B_OCTDN); for (ok = !kids_set_on(), i = 0; i < NTRK; i++) ok &= !trk[i].p[P_ED_FX];
+    bad += check("kids silly: OCT- puts every part back", ok && !song.octave);
+    kl_tap(B_FX); turn(EN_K1, 3); kl_run(1); kl_tap(B_OCTUP); ok = !kids_set_on() && TSEL->p[P_ED_FX] == SV_ROBOT; kl_tap(B_FX); turn(EN_K1, 1); kl_run(1); kl_tap(B_HOME);
+    bad += check("kids silly: OCT+ and HOME keep them", ok && !kids_set_on() && TSEL->p[P_ED_FX] == SV_WATER);
+    kids_drums_open(); kl_tap(B_FX); ok = kw.open == KW_SILLY && song.sel == d; kl_tap(B_EDIT); kl_run(3); ok &= !kids_set_on() && !ui.home && cur_page()->fam == FAM_FX; kl_tap(B_FX); kl_run(3); ok &= !kids_set_on();
+    bad += check("kids silly: from the drum grid too; EDIT there: Felucca's FX page, where FX is Felucca's", ok);
+    go_home(); btn_down(B_FX); kl_run(40); ok = ui.layer && !kids_set_on(); btn_up(B_FX); kl_run(20);
+    bad += check("kids silly: FX held on the band is still the quick effects", ok && !kids_set_on());
+    /* what stays, what goes */
+    if (song.playing) kl_tap(B_PLAY);
+    go_home(); track_select(2); trk[2].p[P_ED_FX] = SV_TINY; trk[1].p[P_ED_FX] = SV_ROBOT; sig = autosave_sig();
+    apply_preset(1); ok = trk[2].p[P_ED_FX] == SV_TINY; undo_swap(); kl_run(3); ok &= trk[2].p[P_ED_FX] == SV_TINY;
+    ok &= !project_save_as(1, "CAT"); (void)project_new(); for (i = 0; i < NTRK; i++) ok &= !trk[i].p[P_ED_FX];
+    project_load(1); ok &= trk[2].p[P_ED_FX] == SV_TINY && trk[1].p[P_ED_FX] == SV_ROBOT;
+    bad += check("kids silly: another sound keeps the voice; a new song has none; a saved one opens with it", ok);
+    trk[2].p[P_ED_FX] = 0; ok = autosave_sig() != sig; trk[2].p[P_ED_FX] = -3; ok &= !silly_of(&trk[2]); trk[2].p[P_ED_FX] = 63; ok &= !silly_of(&trk[2]); trk[2].p[P_ED_FX] = 0;
+    bad += check("kids silly: a change is one to save; a value of no voice is NORMAL", ok);
+    /* what is heard: LOFI's pulse, alone and dry */
+    d = song.master_q12; song.master_q12 = MASTER_FULL;
+    (void)project_new(); kl_run(3); track_select(0); set_engine_of(&trk[0], 3); apply_preset(0); kl_run(3);
+    trk[0].p[P_CHOR] = trk[0].p[P_DLY] = trk[0].p[P_REV] = trk[0].p[P_DIST] = 0; trk[0].p[P_LD_PIT] = trk[0].p[P_ED_PIT] = 0;
+    ky_note(0, 0, a, 800); ky_note(0, 0, b, 800); n0 = ky_ups(a, 800 * CTL); ok = n0 > 50u;
+    ky_note(0, SV_TINY, b, 800); n1 = ky_ups(b, 800 * CTL); ky_note(0, SV_GIANT, b, 800); n2 = ky_ups(b, 800 * CTL);
+    ok &= abs((int)n1 - 2 * (int)n0) <= (int)n0 / 20 && abs(2 * (int)n2 - (int)n0) <= (int)n0 / 20 + 2;
+    if (!ok) printf("ui:   crossings: NORMAL %u TINY %u GIANT %u\n", (unsigned)n0, (unsigned)n1, (unsigned)n2);
+    bad += check("kids silly: TINY is an octave up, GIANT one down", ok);
+    for (ok = 1, r = kids_drum_track(), i = 1; i < SV_N; i++) for (j = 0; j < 2u; j++) { int32_t p = ky_note(j ? r : 0u, i, 0, 400); ok &= p > 500 && p <= 32767; trk[j ? r : 0u].p[P_ED_FX] = 0; }
+    bad += check("kids silly: every voice sounds, on the drums too, none clips", ok);
+    ky_note(0, SV_WATER, 0, 200); ky_note(0, 0, b, 100); for (ok = !sv_st[0].type && !sv_st[0].now && !sv_st[0].w, i = 0; i < NTRK; i++) ok &= !sv_st[i].now;
+    bad += check("kids silly: back to NORMAL nothing of it runs", ok);
+    song.master_q12 = d;
+    /* anything at any time: a full redraw draws the same */
+    kl_on(0); kv_song(); go_home();
+    for (ok = 1, i = 0; i < 1500u && ok; i++) {
+        static const uint8_t B[8] = {B_PLAY, B_OCTDN, B_HOME, B_FX, B_FX, B_OCTUP, B_LFO, B_SAVE};
+        r = kids_rand() % 30u;
+        if (kw.open != KW_SILLY) { for (j = 0; j < 27u; j++) key_up(j); kl_run(1); if (ui.menu) menu_close(); if (kids_set_on()) kl_tap(B_HOME); go_home(); kl_tap(B_FX); ok &= kw.open == KW_SILLY; }
+        if (r < 8u) kl_tap(B[r]);
+        else if (r < 11u) turn(EN_SELECT, (int32_t)(kids_rand() % 3u) - 1);
+        else if (r < 18u) turn(EN_K1 + kids_rand() % 4u, (int32_t)(kids_rand() % 3u) - 1);
+        else { j = kids_rand() % 27u; if ((fm1_in.notes >> j) & 1u) key_up(j); else key_down(j); }
+        kl_run(kids_rand() % 6u + 1u);
+        for (j = 0; j < NTRK; j++) ok &= trk[j].p[P_ED_FX] >= 0 && trk[j].p[P_ED_FX] < SV_N;
+        if (i % 3u == 0u && (kw.open == KW_SILLY || kids_band())) {
+            ui.msg_t = ui.hot_t = ui.bpm_t = 0; ui.msg2[0] = 0; ui_draw(); memcpy(was, host_screen, sizeof was); ui.force = 1; ui_draw();
+            if (memcmp(was, host_screen, sizeof was)) { ok = 0; printf("ui:   drawn differently, press %u r %u open %u\n", (unsigned)i, (unsigned)r, kw.open); }
+        }
+    }
+    for (j = 0; j < 27u; j++) key_up(j); kl_run(2); if (kids_set_on()) kl_tap(B_HOME);
+    bad += check("kids silly: 1500 random presses", ok);
+    fm1_in.buttons = 0; if (song.playing || seq_counting()) { transport_req = 2; kl_run(4); }
+    (void)project_new(); kids_parts_all(); memset(&kl, 0, sizeof kl); memset(&klu, 0, sizeof klu); memset(&kc, 0, sizeof kc);
+    ui_power_on(); kids_ui = 0;
+    return bad;
+}
+
 /* Canoe: HOME + SAVE held, START OVER?, ALL NEW, and the old song back (kids_over.c, kids_keep.c) */
 static void ko_hold(uint32_t first, uint32_t second, uint32_t ms)   /* the two, one after the other, then let go */
 {
@@ -11367,6 +11460,7 @@ int main(void)
     bad += test_kids_new();
     bad += test_kids_fill();
     bad += test_kids_copy();
+    bad += test_kids_silly();
     bad += test_kids_over();
 #if FELUCCA_SLICE
     bad += test_kids_sounds();

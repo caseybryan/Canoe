@@ -4,6 +4,15 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
 
 ## Unreleased
 
+- **SILLY VOICES: make a sound tiny, giant, a robot or a diver.** Press FX on the band screen or the drum grid and turn KNOB 1.
+  TINY is high and thin, GIANT is low and growly, ROBOT buzzes, and DIVER sounds like it is under water. A face on the screen
+  shows which one it is and sings along when the sound plays. You can play the keys the whole time.
+- **Every part can have its own.** Turn SELECT for the drums, the bass, the chords or the tune. The loops you already made take
+  the voice too, and so do your own recordings in MY SOUNDS. OCT+ keeps it, OCT- puts everything back, and FX again is the next
+  voice. The band screen shows which parts have one, and it is saved with the song.
+- **For grown-ups:** the sound's own settings are not changed, so NORMAL is exactly the sound as it was. Picking another sound
+  keeps the voice, and START OVER clears it. Felucca's FX page is EDIT on this screen, or FX on any other page, and holding FX is
+  still the quick effects.
 - **COPY ME: a listening game.** Press ENV on the band screen or the drum grid. The FM-1 plays a note and lights up its keys.
   Play it back, and the tune gets one note longer. You have three hearts. A wrong key costs one and shows you the right one.
   There is no hurry, and OCT+ plays the tune again as often as you like.

@@ -23,7 +23,11 @@ static struct {
 } kc __attribute__((section(".pool")));
 
 /* a surprise kept: what else there is to try, in turn */
-static const char *kids_next_hint(void) { return (kc.hint ^= 1u) ? "[ARP] HOLD FOR A ROLL" : "[ENV] PLAY A GAME"; }
+static const char *kids_next_hint(void)
+{
+    static const char *const H[3] = {"[ARP] HOLD FOR A ROLL", "[ENV] PLAY A GAME", "[FX] SILLY VOICES"};
+    return H[kc.hint++ % 3u];
+}
 
 static uint32_t kids_copy_pads(void) { return kc.lv == 1u ? 8u : 4u; }
 static uint32_t kc_pad(uint32_t k) { return kids_white_key(k) * kids_copy_pads() / 16u; }
@@ -93,7 +97,7 @@ static void kids_copy_new(void)
 /* ENV tapped (ui_input.c page_tap). 1: done here */
 static int kids_copy_tap(void)
 {
-    if (!kids_band() && !(kids_ui && grid_on()))
+    if (!kids_main())
         return 0;
     if (TSEL->p[P_MUTE] || !TSEL->p[P_LEVEL]) {
         ui_message("THIS ONE IS QUIET");

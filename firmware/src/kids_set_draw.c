@@ -203,6 +203,49 @@ static void kw_loud_draw(void)
     }
     kw_foot(KW_KEEP, 2);
 }
+/* SILLY VOICES: a face that sings (its mouth opens when the part sounds), and which of the voices it is */
+static const char *const KY_NAME[SV_N] = {"NORMAL", "TINY", "GIANT", "ROBOT", "DIVER"};
+static void kw_silly_draw(void)
+{
+    static const char *const SAY[SV_N] = {"THE SOUND AS IT IS", "LIKE A MOUSE", "BIG AND DEEP", "BEEP BOOP", "UNDER WATER"};
+    static const khint_t H[3] = {{KC_OCTDN, "BACK"}, {KC_SELECT, "PART"}, {KC_OCTUP, "KEEP"}};
+    static const uint8_t PIC[SV_N] = {4, 0, 7, 1, 5};
+    static const uint8_t F[SV_N][4] = {{76, 76, 38, 6}, {40, 36, 18, 4}, {168, 92, 30, 10}, {88, 66, 6, 7}, {76, 76, 38, 9}};
+    uint32_t v = silly_of(TSEL), role = kd_role(song.sel), lit = 0, i;
+    uint16_t col = KW_COL[PIC[v]];
+    int32_t w = F[v][0], h = F[v][1], e = F[v][3], x = 120 - w / 2, y = 92 - h, m;   /* e: half an eye */
+    for (i = 0; i < NVOICE; i++)
+        lit |= TSEL->v[i].active;
+    m = lit ? 2 * e : 4;
+    if (kw_new(0, 1u + v + role * 8u))
+        kw_card(KA_SONG[PIC[v]], col, KR_NAME[role], KY_NAME[v], SAY[v], 0);
+    if (kw_new(1, 1u + v + lit * 8u)) {
+        kd_begin(240, 92);
+        if (v == SV_ROBOT) {                           /* its antenna, its ears */
+            cv_rect(118, y - 14, 4, 14, col);
+            cv_rrect(114, y - 22, 12, 12, 6, lit ? T_TEXT : col, T_BG);
+            cv_rrect(x - 10, y + 20, w + 20, 24, 4, T_MID, T_BG);
+        }
+        for (i = 0; v == SV_WATER && i < 5u; i++)      /* bubbles, higher while it sings */
+            cv_rrect(180 + (int32_t)(i * 5u % 3u) * 9, 72 - (int32_t)(i * 15u + lit * 8u), 6 + (int32_t)i, 6 + (int32_t)i, 5, col, T_BG);
+        cv_rrect(x, y, w, h, F[v][2], col, T_BG);
+        for (i = 0; i < 2u; i++) {
+            int32_t c = 120 + (i ? w / 5 : -w / 5);
+            cv_rrect(c - e, y + h / 3 - e, 2 * e, 2 * e, v == SV_ROBOT ? 1 : e, T_TEXT, col);
+            cv_rrect(c - e / 2, y + h / 3 - e / 2, e, e, e / 2, T_BG, T_TEXT);
+        }
+        cv_rrect(120 - w / 5, y + h * 3 / 4 - m / 2, w / 5 * 2, m, v == SV_ROBOT ? 1 : m / 2, T_BG, col);
+        kd_end(0, 94);
+    }
+    if (kw_new(2, 1u + v)) {
+        kd_begin(240, 20);
+        cv_key_hint(48, 2, KC_K1, "VOICE", 1, T_BG);
+        for (i = 0; i < SV_N; i++)
+            cv_rrect(120 + (int32_t)i * 18, 6, 8, 8, 4, i == v ? col : T_RAISE, T_BG);
+        kd_end(0, 190);
+    }
+    kw_foot(H, 3);
+}
 /* the FM-1's keys along the bottom, each four white ones in their colour (per: 2, each two) */
 #define KP_KEYS_Y 160
 static void kw_keys(const uint16_t *c, uint32_t per)
@@ -454,6 +497,8 @@ static void kids_set_draw(void)
         kw_fill_draw();
     else if (kw.open == KW_VERSE)
         kw_verse_draw();
+    else if (kw.open == KW_SILLY)
+        kw_silly_draw();
     else
         kw_loud_draw();
 }
