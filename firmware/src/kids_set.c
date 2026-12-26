@@ -13,6 +13,7 @@
  *              (kids_verse.c). The first jump makes the chorus, a copy of the verse to change. A knob too: left, right.
  *              OCT+ asks and makes the other part like this one again. GLO again: STOP AND GO. EDIT on the two: the mixer
  *   SURPRISE ME   LFO on the band screen or the drum grid: kids_new.c. EDIT there is Felucca's LFO page
+ *   BEAT FILL   ARP tapped there: kids_fill.c. EDIT there is Felucca's ARP page
  *   EDIT on SPEED and LOUDNESS is Felucca's CLOCK and MIXER (another machine's clock, left and right). HOME tapped on the
  *   band screen opens LOUDNESS; SAVE on the drum grid opens SAVE.
  *   On the last three OCT+ keeps, OCT- puts back what was there; HOME, or any other button, keeps.
@@ -20,7 +21,7 @@
  * A song with another name keeps it, under the MY SONGS picture.
  * NOTES is Felucca's SCALE with QNT SEQ: the keys and the loops already made go onto the scale as they play; the loops
  * themselves are not changed, so another choice (or ALL) brings every note back. */
-enum { KW_OFF, KW_SAVE, KW_SONGS, KW_SPEED, KW_NOTES, KW_LOUD, KW_PARTS, KW_VERSE, KW_NEW };
+enum { KW_OFF, KW_SAVE, KW_SONGS, KW_SPEED, KW_NOTES, KW_LOUD, KW_PARTS, KW_VERSE, KW_NEW, KW_FILL };
 #define KW_PICS 8u
 #define KW_OWN 255u                                    /* a name that is no picture's */
 #define KW_NOTES_N 7u
@@ -225,14 +226,17 @@ static int kids_new_tap(void)
         transport_req = 1;
     return 1;
 }
-/* the column key k is under, 0..3: its four white keys; a black key goes with the white one on its left */
-static uint32_t kids_part_key(uint32_t k)
+/* key k's white key, from the left; a black key goes with the white one on its left */
+static uint32_t kids_white_key(uint32_t k)
 {
     uint32_t i, n = 0;
     for (i = 0; i < k; i++)
         n += !key_black(i);
-    return ((n - (uint32_t)key_black(k)) / 4u) & 3u;
+    return n - (uint32_t)key_black(k);
 }
+/* the column it is under, 0..3: four white keys each */
+static uint32_t kids_part_key(uint32_t k) { return (kids_white_key(k) / 4u) & 3u; }
+static int kids_fill_lit(uint32_t k);                  /* kids_fill.c */
 /* the keys: lit it plays, breathing (*br) it waits for the beat, glowing (*glow) stopped, dark no loop there */
 static uint32_t kids_parts_leds(uint32_t *br, uint32_t *glow)
 {
@@ -251,6 +255,10 @@ static uint32_t kids_parts_leds(uint32_t *br, uint32_t *glow)
         }
         if (kw.open == KW_NEW) {                       /* who LFO is for */
             *(kn.all || c == song.sel ? &lit : &g) |= 1u << k;
+            continue;
+        }
+        if (kw.open == KW_FILL) {                      /* the ones held */
+            *(kids_fill_lit(k) ? &lit : &g) |= 1u << k;
             continue;
         }
         if (kids_loop_empty(c))
@@ -457,7 +465,7 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
             kids_notes_put(n >= KW_NOTES_N ? 0u : (uint32_t)clamp((int32_t)n + s, 0, (int32_t)KW_NOTES_N - 1));
         }
     } else if (kw.open >= KW_PARTS) {
-        if (!kw.ask) {
+        if (!kw.ask && kw.open != KW_FILL) {           /* (BEAT FILL's keys: kids_fill_poll) */
             k[0] += kw.open == KW_VERSE ? s : 0;
             if (kw.open == KW_NEW && s) {              /* DRUMS BASS CHORDS TUNE, everybody */
                 for (n = 0; n < NTRK && (kn.all || kids_nth(n) != song.sel); n++)
@@ -504,9 +512,12 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
             ui_message(kv.on ? "WAIT FOR THE JUMP" : "NO CHORUS YET");
     } else if (kw.open == KW_NEW && (KP(B_OCTDN) || KP(B_LFO)))
         kids_new_go(KP(B_LFO) ? 1 : -1, kn.all);
-    else if (KP(B_OCTUP))
+    else if (KP(B_OCTUP)) {
+        int made = kw.open == KW_NEW;
         kw_yes();
-    else if (KP(B_OCTDN)) {
+        if (made)
+            ui_message("[ARP] HOLD FOR A ROLL");       /* (kids_fill.c) */
+    } else if (KP(B_OCTDN)) {
         if (kw.ask) {
             kw.ask = 0;
             ui.force = 1;
@@ -525,16 +536,18 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
     } else if (KP(B_GLO) && kw.open >= KW_PARTS) {     /* the two take turns */
         kids_set_open(kw.open == KW_PARTS ? KW_VERSE : KW_PARTS);
     } else if (KP(B_EDIT) && (kw.open == KW_SPEED || kw.open >= KW_LOUD)) {
-        int mix = kw.open != KW_SPEED, lfo = kw.open == KW_NEW;   /* for grown-ups: Felucca's CLOCK, MIXER, LFO */
-        kids_set_close();
-        if (lfo) {
-            open_family(FAM_LFO);
+        int mix = kw.open != KW_SPEED, fam = kw.open == KW_NEW ? FAM_LFO : kw.open == KW_FILL ? FAM_ARP : 0;
+        kids_set_close();                              /* for grown-ups: Felucca's CLOCK, MIXER, LFO, ARP */
+        if (fam) {
+            open_family((uint32_t)fam);
             return kids_taken(now);
         }
         ui.fam_last[FAM_TRK] = 0;
         open_family(FAM_TRK);
         if (!mix)
             open_family(FAM_TRK);
+    } else if (KP(B_ARP) && kw.open >= KW_PARTS && !kw.ask) {
+        ;                                              /* (a roll, or BEAT FILL: kids_fill_poll) */
     } else if (pressed) {                              /* any other button does what it always does */
         kids_set_close();
         return 0;

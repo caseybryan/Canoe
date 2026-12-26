@@ -1401,6 +1401,7 @@ static void click_tick(uint32_t adv)
 #if CANOE_KIDS
     if (beat)
         kids_beat(beat);
+    kids_fill_tick(p);                             /* Canoe: a drum roll or fill while a key is held */
 #endif
     if (beat && click_wanted())
         click_req = (uint8_t)beat;
