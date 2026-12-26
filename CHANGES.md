@@ -4,6 +4,15 @@ Plain-English notes on what Canoe changes compared with stock Felucca. Newest fi
 
 ## Unreleased
 
+- **COPY ME: a listening game.** Press ENV on the band screen or the drum grid. The FM-1 plays a note and lights up its keys.
+  Play it back, and the tune gets one note longer. You have three hearts. A wrong key costs one and shows you the right one.
+  There is no hurry, and OCT+ plays the tune again as often as you like.
+- **Three ways to play.** Turn SELECT for EASY (four big pads), HARD (eight pads) or 2 PLAYERS. With two players you take
+  turns: copy the tune, then add a note of your own for the other one to remember. Everybody has their own hearts.
+- **It plays with your sound.** Pick BASS, CHORDS or TUNE first and the game uses that sound, in the notes picked in NOTES. Pick
+  DRUMS to copy drum beats. The game stops the music while you play and never changes your song.
+- **For grown-ups:** Felucca's ENV page is EDIT on this screen, or ENV on any other page. The best scores are kept until the
+  FM-1 is turned off. A tune can be 32 notes long.
 - **BEAT FILL: go wild while you hold a button.** Hold ARP on the band screen or the drum grid for a drum roll that gets faster
   and louder. Let go, and the beat is back exactly where it would have been. It works on the STOP AND GO, VERSE AND CHORUS and
   SURPRISE ME screens too, so you can roll into the chorus.

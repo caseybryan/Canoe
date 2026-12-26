@@ -34,7 +34,7 @@ static const uint16_t KK_COL[4] = {K_RED, K_GOLD, K_GREEN, K_BLUE};
 #define KB_KH 30
 
 static struct {
-    uint32_t head, row[NTRK], knob[4], tiles, loop[4], over, snd[4], set[5];
+    uint32_t head, row[NTRK], knob[4], tiles, loop[4], over, snd[4], set[10];
     uint8_t shown;                                     /* the band was the last frame's page */
 } kd __attribute__((section(".pool")));
 
@@ -60,6 +60,12 @@ static void kd_end(uint32_t x, uint32_t y)
 static void kd_art(int32_t x, int32_t y, uint32_t px, const uint8_t *d, uint16_t fg, uint16_t bg)
 {
     cv_alpha(x, y, px, px, d, ramp(fg, bg));
+}
+/* the round a track's picture sits on (-: round in every style) */
+#define KA_DISC_PX 42
+static void kd_disc(int32_t x, int32_t y, uint16_t fg, uint16_t bg)
+{
+    cv_rrect(x, y, KA_DISC_PX, KA_DISC_PX, -KA_DISC_PX / 2, fg, bg);
 }
 
 /* what track c is called: DRUMS when it plays drums, else its place in the band (engines.c TRK_DEF: 1 the bass, 2 the
@@ -177,7 +183,7 @@ static void kd_row(uint32_t c, int32_t y)
     if (sel) {
         int big = 1;
         const char *p;
-        kd_art(8, 10, KA_DISC_PX, KA_DISC[0], lit ? T_TEXT : col, bg);
+        kd_disc(8, 10, lit ? T_TEXT : col, bg);
         kd_art(8 + (KA_DISC_PX - KA_TRK_L_PX) / 2, 10 + (KA_DISC_PX - KA_TRK_L_PX) / 2, KA_TRK_L_PX, KA_TRK_L[role], T_BG,
                lit ? T_TEXT : col);
         cv_text_on(58, 6, &AF_S, KR_NAME[role], col, bg);
@@ -300,7 +306,7 @@ static void kids_loop_draw(void)
         bg = ux_mix(T_BG, col, 22);                    /* (after kd_begin: in colour in GREY too) */
         cv_rrect(0, 0, KB_RW, KL_CARD_H, 8, col, T_BG);
         cv_rrect(2, 2, KB_RW - 4, KL_CARD_H - 4, 6, bg, col);
-        kd_art(8, (KL_CARD_H - KA_DISC_PX) / 2, KA_DISC_PX, KA_DISC[0], lit ? T_TEXT : col, bg);
+        kd_disc(8, (KL_CARD_H - KA_DISC_PX) / 2, lit ? T_TEXT : col, bg);
         kd_art(8 + (KA_DISC_PX - KA_TRK_L_PX) / 2, (KL_CARD_H - KA_TRK_L_PX) / 2, KA_TRK_L_PX, KA_TRK_L[role], T_BG,
                lit ? T_TEXT : col);
         cv_text_on(58, 4, &AF_S, KR_NAME[role], col, bg);

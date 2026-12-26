@@ -191,5 +191,6 @@ static void kids_snd_close(int keep) { (void)keep; }
 #include "kids_over.c"           /* HOME + SAVE held: start over, and the old song back */
 #include "kids_new.c"            /* LFO: SURPRISE ME, a new beat or tune */
 #include "kids_set.c"            /* the tiles' screens: SAVE, MY SONGS, SPEED, NOTES, LOUDNESS; and GLO: STOP AND GO */
+#include "kids_copy.c"           /* ENV: COPY ME, play back what the FM-1 plays */
 #include "kids_fill.c"           /* ARP: BEAT FILL, a roll or a stutter while a key is held */
 #endif

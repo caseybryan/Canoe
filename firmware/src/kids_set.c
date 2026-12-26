@@ -14,6 +14,7 @@
  *              OCT+ asks and makes the other part like this one again. GLO again: STOP AND GO. EDIT on the two: the mixer
  *   SURPRISE ME   LFO on the band screen or the drum grid: kids_new.c. EDIT there is Felucca's LFO page
  *   BEAT FILL   ARP tapped there: kids_fill.c. EDIT there is Felucca's ARP page
+ *   COPY ME   ENV tapped there: kids_copy.c. EDIT there is Felucca's ENV page
  *   EDIT on SPEED and LOUDNESS is Felucca's CLOCK and MIXER (another machine's clock, left and right). HOME tapped on the
  *   band screen opens LOUDNESS; SAVE on the drum grid opens SAVE.
  *   On the last three OCT+ keeps, OCT- puts back what was there; HOME, or any other button, keeps.
@@ -21,7 +22,7 @@
  * A song with another name keeps it, under the MY SONGS picture.
  * NOTES is Felucca's SCALE with QNT SEQ: the keys and the loops already made go onto the scale as they play; the loops
  * themselves are not changed, so another choice (or ALL) brings every note back. */
-enum { KW_OFF, KW_SAVE, KW_SONGS, KW_SPEED, KW_NOTES, KW_LOUD, KW_PARTS, KW_VERSE, KW_NEW, KW_FILL };
+enum { KW_OFF, KW_SAVE, KW_SONGS, KW_SPEED, KW_NOTES, KW_LOUD, KW_PARTS, KW_VERSE, KW_NEW, KW_FILL, KW_COPY };
 #define KW_PICS 8u
 #define KW_OWN 255u                                    /* a name that is no picture's */
 #define KW_NOTES_N 7u
@@ -44,7 +45,8 @@ static struct {
 } kw __attribute__((section(".pool")));
 
 static int kids_set_on(void) { return kw.open != KW_OFF; }
-static int kids_parts_on(void) { return kw.open >= KW_PARTS; }   /* .. VERSE AND CHORUS, SURPRISE ME: the keys are the screen's */
+/* .. VERSE AND CHORUS, SURPRISE ME: the keys are the screen's: song.grid 2, silent; COPY ME 4, its pads */
+static int kids_parts_on(void) { return kw.open < KW_PARTS ? 0 : kw.open == KW_COPY ? 4 : 2; }
 static uint32_t kw_pic_of(const char *n)
 {
     uint32_t i;
@@ -237,11 +239,16 @@ static uint32_t kids_white_key(uint32_t k)
 /* the column it is under, 0..3: four white keys each */
 static uint32_t kids_part_key(uint32_t k) { return (kids_white_key(k) / 4u) & 3u; }
 static int kids_fill_lit(uint32_t k);                  /* kids_fill.c */
+static uint32_t kids_copy_leds(uint32_t *br, uint32_t *glow);   /* kids_copy.c */
+static void kids_copy_run(uint32_t notes, int32_t turn);
+static void kids_copy_new(void);
+static void kids_copy_again(void);
+static const char *kids_next_hint(void);
 /* the keys: lit it plays, breathing (*br) it waits for the beat, glowing (*glow) stopped, dark no loop there */
 static uint32_t kids_parts_leds(uint32_t *br, uint32_t *glow)
 {
     uint32_t k, lit = 0, b = 0, g = 0, wait = song.playing ? kp.want ^ kp.out : 0u;
-    for (k = 0; k < 27u; k++) {
+    for (k = 0; k < 27u && kw.open != KW_COPY; k++) {
         uint32_t c = kids_nth(kids_part_key(k));
         if (kw.open == KW_VERSE) {                     /* the part that plays, the one that waits, the other */
             c = kids_part_key(k) / 2u;
@@ -270,6 +277,8 @@ static uint32_t kids_parts_leds(uint32_t *br, uint32_t *glow)
         else
             g |= 1u << k;
     }
+    if (kw.open == KW_COPY)
+        lit = kids_copy_leds(&b, &g);
     if (br)
         *br = b;
     if (glow)
@@ -464,7 +473,9 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
             n = kw_notes_now();
             kids_notes_put(n >= KW_NOTES_N ? 0u : (uint32_t)clamp((int32_t)n + s, 0, (int32_t)KW_NOTES_N - 1));
         }
-    } else if (kw.open >= KW_PARTS) {
+    } else if (kw.open == KW_COPY)
+        kids_copy_run(notes, s + k[0] + k[1] + k[2] + k[3]);
+    else if (kw.open >= KW_PARTS) {
         if (!kw.ask && kw.open != KW_FILL) {           /* (BEAT FILL's keys: kids_fill_poll) */
             k[0] += kw.open == KW_VERSE ? s : 0;
             if (kw.open == KW_NEW && s) {              /* DRUMS BASS CHORDS TUNE, everybody */
@@ -494,7 +505,11 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
         kw_yes();
         return kids_taken(now);
     }
-    if (KP(B_PLAY))
+    if (kw.open == KW_COPY && (KP(B_PLAY) || KP(B_ENV)))
+        kids_copy_new();
+    else if (kw.open == KW_COPY && KP(B_OCTUP))
+        kids_copy_again();
+    else if (KP(B_PLAY))
         transport_req = song.playing || seq_counting() ? 2u : 1u;
     else if (KP(B_OCTUP) && kw.open == KW_PARTS) {
         for (i = 0; i < NTRK; i++)
@@ -516,7 +531,7 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
         int made = kw.open == KW_NEW;
         kw_yes();
         if (made)
-            ui_message("[ARP] HOLD FOR A ROLL");       /* (kids_fill.c) */
+            ui_message(kids_next_hint());
     } else if (KP(B_OCTDN)) {
         if (kw.ask) {
             kw.ask = 0;
@@ -536,8 +551,8 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
     } else if (KP(B_GLO) && kw.open >= KW_PARTS) {     /* the two take turns */
         kids_set_open(kw.open == KW_PARTS ? KW_VERSE : KW_PARTS);
     } else if (KP(B_EDIT) && (kw.open == KW_SPEED || kw.open >= KW_LOUD)) {
-        int mix = kw.open != KW_SPEED, fam = kw.open == KW_NEW ? FAM_LFO : kw.open == KW_FILL ? FAM_ARP : 0;
-        kids_set_close();                              /* for grown-ups: Felucca's CLOCK, MIXER, LFO, ARP */
+        int mix = kw.open != KW_SPEED, fam = kw.open == KW_NEW ? FAM_LFO : kw.open == KW_FILL ? FAM_ARP : kw.open == KW_COPY ? FAM_ENV : 0;
+        kids_set_close();                              /* for grown-ups: Felucca's CLOCK, MIXER, LFO, ARP, ENV */
         if (fam) {
             open_family((uint32_t)fam);
             return kids_taken(now);
@@ -546,7 +561,7 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
         open_family(FAM_TRK);
         if (!mix)
             open_family(FAM_TRK);
-    } else if (KP(B_ARP) && kw.open >= KW_PARTS && !kw.ask) {
+    } else if (KP(B_ARP) && kw.open >= KW_PARTS && kw.open != KW_COPY && !kw.ask) {
         ;                                              /* (a roll, or BEAT FILL: kids_fill_poll) */
     } else if (pressed) {                              /* any other button does what it always does */
         kids_set_close();

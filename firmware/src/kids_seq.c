@@ -40,6 +40,12 @@ static struct {
                                                         * top); hits played in it; the lanes that sound, a bit each */
     uint8_t n;                                         /* 1/16s since it began */
 } kf;
+/* COPY ME (kids_copy.c), read by keyboard_block: main sets it. In the FM-1's turn its keys are pressed instead of the panel's */
+static struct {
+    volatile uint32_t keys, dead;                      /* the FM-1's keys down; the panel's that stay silent until let go */
+    volatile uint8_t play;                             /* the FM-1's turn */
+    uint8_t note[27];                                  /* each key's note on that screen (song.grid 4) */
+} kg;
 static const uint8_t KF_LANE[4] = {DV_KICK, DV_SNARE, DV_TOM, DV_CLAP};
 static const uint16_t KF_FILL[4][4] = {                /* a bar each, bit s: step s. TOMS ROCK CLAPS WILD */
     {0x1111, 0x8000, 0xFD6D, 0x0000}, {0x0505, 0x1010, 0x0000, 0x1010},
