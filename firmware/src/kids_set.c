@@ -14,15 +14,17 @@
  *              OCT+ asks and makes the other part like this one again. GLO again: STOP AND GO. EDIT on the two: the mixer
  *   SURPRISE ME   LFO on the band screen or the drum grid: kids_new.c. EDIT there is Felucca's LFO page
  *   BEAT FILL   ARP tapped there: kids_fill.c. EDIT there is Felucca's ARP page
+ *   SILLY VOICES   FX tapped there, not a tile: KNOB 1 (or FX again) the voice of a part's sound, SELECT the part; the keys play
+ *              it (kids_silly.c). EDIT there is Felucca's FX page
  *   COPY ME   ENV tapped there: kids_copy.c. EDIT there is Felucca's ENV page
  *   EDIT on SPEED and LOUDNESS is Felucca's CLOCK and MIXER (another machine's clock, left and right). HOME tapped on the
  *   band screen opens LOUDNESS; SAVE on the drum grid opens SAVE.
- *   On the last three OCT+ keeps, OCT- puts back what was there; HOME, or any other button, keeps.
+ *   On SPEED, NOTES, LOUDNESS and SILLY VOICES OCT+ keeps, OCT- puts back what was there; HOME, or any other button, keeps.
  * A song's picture is its name: "ROCKET" is Felucca's project name, so nothing new is stored and an editor shows it too.
  * A song with another name keeps it, under the MY SONGS picture.
  * NOTES is Felucca's SCALE with QNT SEQ: the keys and the loops already made go onto the scale as they play; the loops
  * themselves are not changed, so another choice (or ALL) brings every note back. */
-enum { KW_OFF, KW_SAVE, KW_SONGS, KW_SPEED, KW_NOTES, KW_LOUD, KW_PARTS, KW_VERSE, KW_NEW, KW_FILL, KW_COPY };
+enum { KW_OFF, KW_SAVE, KW_SONGS, KW_SPEED, KW_NOTES, KW_LOUD, KW_SILLY, KW_PARTS, KW_VERSE, KW_NEW, KW_FILL, KW_COPY };
 #define KW_PICS 8u
 #define KW_OWN 255u                                    /* a name that is no picture's */
 #define KW_NOTES_N 7u
@@ -41,7 +43,8 @@ static struct {
     uint8_t sel0;                                      /* NOTES: the track the keys played before */
     uint8_t used[4], pics[4];                          /* the places */
     char name[4][13];
-    int16_t was[NTRK][4];                              /* OCT-: SPEED [0][0..1], NOTES root scale quant, LOUDNESS level mute */
+    int16_t was[NTRK][4];                              /* OCT-: SPEED [0][0..1], NOTES root scale quant, LOUDNESS level mute; */
+                                                       /* [3] SILLY VOICES */
 } kw __attribute__((section(".pool")));
 
 static int kids_set_on(void) { return kw.open != KW_OFF; }
@@ -159,6 +162,7 @@ static void kids_set_open(uint32_t what)
         kw.was[i][0] = what == KW_SPEED ? song.g[G_BPM] : what == KW_NOTES ? trk[i].p[P_ROOT] : trk[i].p[P_LEVEL];
         kw.was[i][1] = what == KW_SPEED ? song.g[G_SWING] : what == KW_NOTES ? trk[i].p[P_SCALE] : trk[i].p[P_MUTE];
         kw.was[i][2] = trk[i].p[P_QUANT];
+        kw.was[i][3] = trk[i].p[P_ED_FX];
     }
     if (ui.menu)
         menu_close();
@@ -175,7 +179,9 @@ static void kw_put_back(void)
         if (kw.open == KW_SPEED) {
             song.g[G_BPM] = kw.was[0][0];
             song.g[G_SWING] = kw.was[0][1];
-        } else {
+        } else if (kw.open == KW_SILLY)
+            trk[i].p[P_ED_FX] = kw.was[i][3];
+        else {
             trk[i].p[kw.open == KW_NOTES ? P_ROOT : P_LEVEL] = kw.was[i][0];
             trk[i].p[kw.open == KW_NOTES ? P_SCALE : P_MUTE] = kw.was[i][1];
             if (kw.open == KW_NOTES)
@@ -195,7 +201,7 @@ static int kids_home_tap(void)
 /* SAVE tapped on the band screen or the drum grid (ui_input.c). 1: done here */
 static int kids_save_tap(void)
 {
-    if (!kids_band() && !(kids_ui && grid_on()))
+    if (!kids_main())
         return 0;
     kids_set_open(KW_SAVE);
     return 1;
@@ -204,17 +210,25 @@ static int kids_save_tap(void)
 /* GLO tapped there (ui_input.c page_tap). 1: done here */
 static int kids_parts_tap(void)
 {
-    if (!kids_band() && !(kids_ui && grid_on()))
+    if (!kids_main())
         return 0;
     kids_set_open(KW_PARTS);
     song.grid = (uint8_t)keys_mode();                  /* (the keys are silent from now on) */
     ui_message("KEYS STOP AND START");
     return 1;
 }
+/* FX tapped there: SILLY VOICES. 1: done here */
+static int kids_silly_tap(void)
+{
+    if (!kids_main())
+        return 0;
+    kids_set_open(KW_SILLY);
+    return 1;
+}
 /* LFO tapped there: SURPRISE ME. 1: done here */
 static int kids_new_tap(void)
 {
-    if (!kids_band() && !(kids_ui && grid_on()))
+    if (!kids_main())
         return 0;
     if (chain_busy() || kv.want != kv.cur) {
         ui_message(chain_busy() ? "PRESS PLAY TO STOP" : "WAIT FOR THE JUMP");
@@ -473,6 +487,12 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
             n = kw_notes_now();
             kids_notes_put(n >= KW_NOTES_N ? 0u : (uint32_t)clamp((int32_t)n + s, 0, (int32_t)KW_NOTES_N - 1));
         }
+    } else if (kw.open == KW_SILLY) {
+        n = silly_of(TSEL);
+        if (s)
+            track_select(kids_nth((uint32_t)clamp((int32_t)kids_nth_of(song.sel) + s, 0, NTRK - 1)));
+        else if (KP(B_FX) || (s = k[0] + k[1] + k[2] + k[3]) != 0)   /* (FX: round and round) */
+            TSEL->p[P_ED_FX] = (int16_t)(s ? clamp((int32_t)n + s, 0, SV_N - 1) : (int32_t)((n + 1u) % SV_N));
     } else if (kw.open == KW_COPY)
         kids_copy_run(notes, s + k[0] + k[1] + k[2] + k[3]);
     else if (kw.open >= KW_PARTS) {
@@ -551,8 +571,9 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
     } else if (KP(B_GLO) && kw.open >= KW_PARTS) {     /* the two take turns */
         kids_set_open(kw.open == KW_PARTS ? KW_VERSE : KW_PARTS);
     } else if (KP(B_EDIT) && (kw.open == KW_SPEED || kw.open >= KW_LOUD)) {
-        int mix = kw.open != KW_SPEED, fam = kw.open == KW_NEW ? FAM_LFO : kw.open == KW_FILL ? FAM_ARP : kw.open == KW_COPY ? FAM_ENV : 0;
-        kids_set_close();                              /* for grown-ups: Felucca's CLOCK, MIXER, LFO, ARP, ENV */
+        int mix = kw.open != KW_SPEED, fam = kw.open == KW_NEW ? FAM_LFO : kw.open == KW_FILL ? FAM_ARP : kw.open == KW_COPY ? FAM_ENV :
+                                                 kw.open == KW_SILLY ? FAM_FX : 0;
+        kids_set_close();                              /* for grown-ups: Felucca's CLOCK, MIXER, LFO, ARP, ENV, FX */
         if (fam) {
             open_family((uint32_t)fam);
             return kids_taken(now);
@@ -561,6 +582,8 @@ static int kids_set_input(uint32_t pressed, uint32_t notes, uint32_t now)
         open_family(FAM_TRK);
         if (!mix)
             open_family(FAM_TRK);
+    } else if (KP(B_FX) && kw.open == KW_SILLY) {
+        ;                                              /* (the next voice, above) */
     } else if (KP(B_ARP) && kw.open >= KW_PARTS && kw.open != KW_COPY && !kw.ask) {
         ;                                              /* (a roll, or BEAT FILL: kids_fill_poll) */
     } else if (pressed) {                              /* any other button does what it always does */

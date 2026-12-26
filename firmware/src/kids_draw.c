@@ -7,6 +7,7 @@
  * The design: project files, designs/main-screen/main-screen-AC.png. Neutrals come from the palette, the colours are
  * fixed (a track is known by its colour), in the GREY palette too (kd_begin). */
 #if CANOE_KIDS
+static const char *const KY_NAME[SV_N];                /* kids_set_draw.c: the silly voices */
 #include "kids_art.h"                                  /* tools/gen_kids_art.py */
 
 #define KRGB(r, g, b) (uint16_t)(((r) >> 3) << 11 | ((g) >> 2) << 5 | (b) >> 3)
@@ -145,7 +146,7 @@ static void kd_row(uint32_t c, int32_t y)
 {
     const track_t *t = &trk[c];
     uint32_t sel = c == song.sel, quiet = t->p[P_MUTE] != 0, stop = (kp.want >> c) & 1u;
-    uint32_t mute = quiet | stop, role = kd_role(c), lit = (uint32_t)midi_lit(c);
+    uint32_t mute = quiet | stop, role = kd_role(c), lit = (uint32_t)midi_lit(c), voice = silly_of(t);
     uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), pg = song.playing ? t->seq_idx / 16u : 0u, ph, sig;
     int32_t h = sel ? KB_TALL : KB_LOW, x, w;
     uint16_t col = mute ? T_MID : KR_COL[role], bg;
@@ -159,7 +160,7 @@ static void kd_row(uint32_t c, int32_t y)
         str_cpy(b, kids_snd_name(t), sizeof b);
 #endif
     sig = str_hash(1u + sel + mute * 2u + lit * 4u + role * 8u + (uint32_t)y * 32u, b) + steps_hash(t) * 31u + pg * 7919u +
-          ph * 104729u + len * 1299709u + stop * 15485863u;
+          ph * 104729u + len * 1299709u + stop * 15485863u + voice * 32452843u;
     if (!ui.force && sig == kd.row[c])
         return;
     kd.row[c] = sig;
@@ -177,8 +178,8 @@ static void kd_row(uint32_t c, int32_t y)
         x = KB_RW - 7 - w;
         cv_rrect(x, 5, w, 14, 7, T_RAISE, bg);
         cv_text_in(x, 5 + CAP_IN(S, 14), w, &AF_S, why, T_TEXT, T_RAISE);
-    } else if (sel) {
-        cv_text_r(KB_RW - 9, 6, &AF_S, "ON KEYS", col, bg);
+    } else if (sel || voice) {                         /* (a silly voice: which) */
+        cv_text_r(KB_RW - 9, sel ? 6 : 3, &AF_S, voice ? KY_NAME[voice] : "ON KEYS", col, bg);
     }
     if (sel) {
         int big = 1;

@@ -454,6 +454,8 @@ static void ui_leds(void)
         led_put(nl, panel.btn[B_EDIT], 1);
     if (kids_parts_on())
         led_put(nl, panel.btn[kw.open == KW_NEW ? B_LFO : kw.open == KW_FILL ? B_ARP : kw.open == KW_COPY ? B_ENV : B_GLO], 1);
+    if (kw.open == KW_SILLY)
+        led_put(nl, panel.btn[B_FX], 1);
     if (ko.st == KO_HOLD) {                             /* .. the two being held for a start over */
         led_put(nb, panel.btn[B_HOME], 1);
         led_put(nb, panel.btn[B_SAVE], 1);
@@ -1494,6 +1496,8 @@ static int page_tap(uint32_t b)
     if (b == B_ARP && (kids_band() || (kids_ui && grid_on())))   /* Canoe: there too, BEAT FILL (kids_fill_poll) */
         return 1;
     if (b == B_ENV && kids_copy_tap())                   /* Canoe: there too, COPY ME */
+        return 1;
+    if (b == B_FX && kids_silly_tap())                   /* Canoe: there too, SILLY VOICES */
         return 1;
     if (b == B_GLO && kids_parts_tap())                  /* Canoe: on the band screen and the drum grid, STOP AND GO */
         return 1;

@@ -89,6 +89,8 @@ static int kids_seq_tap(void)
 /* ------------------------------------------------------ the band screen --- */
 /* HOME shows the band (MIDI LEARN, a grown-up's tool, needs stock HOME's footer: stock while it is on) */
 static int kids_band(void) { return kids_ui && ui.home && !ui.ml.on; }
+/* .. or the drum grid: the pages where the buttons open the kids' screens */
+static __attribute__((noinline)) int kids_main(void) { return kids_band() || (kids_ui && grid_on()); }
 
 /* the band from top to bottom: the drums first (kids_drum_track), then the other tracks in their order */
 static uint32_t kids_nth(uint32_t n)
@@ -96,13 +98,17 @@ static uint32_t kids_nth(uint32_t n)
     uint32_t d = kids_drum_track();
     return d >= NTRK ? n : n == 0u ? d : n <= d ? n - 1u : n;
 }
+static uint32_t kids_nth_of(uint32_t c)               /* track c's place there */
+{
+    uint32_t n;
+    for (n = 0; n < NTRK - 1u && kids_nth(n) != c; n++)
+        ;
+    return n;
+}
 /* a track knob turned: the next track; on the band screen the row below (left: above) */
 static void kids_track_turn(int32_t s)
 {
-    uint32_t n = song.sel;
-    if (kids_band())
-        for (n = 0; n < NTRK - 1u && kids_nth(n) != song.sel; n++)
-            ;
+    uint32_t n = kids_band() ? kids_nth_of(song.sel) : song.sel;
     n = (uint32_t)clamp((int32_t)n + (s > 0 ? 1 : -1), 0, NTRK - 1);
     track_select(kids_band() ? kids_nth(n) : n);
 }
